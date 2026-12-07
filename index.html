@@ -24,15 +24,45 @@
 </head>
 <body>
 <header class="top">
+  <button class="burger" id="burger" aria-label="Menü">☰</button>
   <div class="logo" onclick="App.home()"><img src="icons/logo.png" alt="Oséa Studios"><span id="appName">Oséa Cutter</span></div>
   <nav>
-    <button class="ghost" onclick="App.home()">Reels</button>
-    <button class="ghost" onclick="App.openCarousels()">Karussell</button>
-    <button class="ghost" onclick="App.openPlanner()">Planer</button>
-    <button class="ghost" onclick="App.openSettings()">Einstellungen</button>
+    <button class="ghost" onclick="App.openSettings()">⚙ Einstellungen</button>
   </nav>
 </header>
 
+
+<aside class="side" id="side">
+  <div class="sg">Start</div>
+  <button data-go="new"><i>＋</i>Neues Reel</button>
+  <button data-go="home"><i>▣</i>Meine Reels</button>
+  <div class="sg">Schneiden</div>
+  <button data-go="schnitt"><i>✂</i>Schnitt &amp; Text</button>
+  <button data-go="schnitt:board"><i>▦</i>Storyboard</button>
+  <div class="sg">Aussehen</div>
+  <button data-go="look:sec-look"><i>Aa</i>Untertitel-Look</button>
+  <button data-go="look:sec-bild"><i>◐</i>Bild &amp; Zoom</button>
+  <button data-go="look:sec-licht"><i>☀</i>Licht &amp; Farbe</button>
+  <div class="sg">Extras</div>
+  <button data-go="extras:sec-musik"><i>♪</i>Musik</button>
+  <button data-go="extras:sec-sfx"><i>🔊</i>Geräusche</button>
+  <button data-go="extras:sec-broll"><i>🎬</i>B-Roll &amp; Bilder</button>
+  <button data-go="extras:sec-sticker"><i>★</i>Sticker, Emojis, GIFs</button>
+  <div class="sg">Texte</div>
+  <button data-go="hook:sec-hook"><i>❝</i>Hook</button>
+  <button data-go="hook:sec-end"><i>▭</i>Endtafel</button>
+  <button data-go="hook:sec-caption"><i>✎</i>Caption</button>
+  <div class="sg">Fertig machen</div>
+  <button data-go="export:sec-render"><i>⬇</i>Reel erstellen</button>
+  <button data-go="export:sec-tests"><i>⚖</i>Test-Reels</button>
+  <button data-go="export:sec-cover"><i>▧</i>Cover</button>
+  <button data-go="export:sec-versions"><i>⧉</i>Versionen &amp; Serie</button>
+  <div class="sg">Studio</div>
+  <button data-go="carousel"><i>▤</i>Karussell</button>
+  <button data-go="plan"><i>▦</i>Planer</button>
+  <button data-go="settings"><i>⚙</i>Einstellungen</button>
+</aside>
+<div class="side-back" id="sideBack"></div>
 <!-- Startseite -->
 <main id="view-home" class="view">
   <section class="hero">
@@ -142,7 +172,7 @@
         <div class="tool-row"><span class="lbl">Stil übernehmen von:</span>
           <select id="copyFrom"><option value="">anderes Reel wählen …</option></select>
           <button class="ghost" onclick="App.copyStyleFrom()">Übernehmen</button></div>
-        <h3>Untertitel-Stil</h3>
+        <h3 id="sec-look">Untertitel-Stil</h3>
         <div class="row wrap" id="lookKats"></div>
         <div class="looks" id="looks"></div>
         <label class="check"><input type="checkbox" id="subOn"> Untertitel anzeigen</label>
@@ -154,14 +184,14 @@
           <label>Box-Farbe <input type="color" id="boxColor"></label>
           <label>Höhe im Bild <input type="range" id="position" min="15" max="88" step="1"></label>
         </div>
-        <h3>Bild</h3>
+        <h3 id="sec-bild">Bild</h3>
         <div class="grid2">
           <label>Zoom <input type="range" id="zoom" min="1" max="1.4" step="0.02"></label>
           <label>Zoom-Sprünge bei jedem Schnitt
             <select id="jumpZoom"><option value="aus">aus</option><option value="sanft">sanft</option><option value="stark">stark</option></select></label>
           <label class="check"><input type="checkbox" id="safeOn"> Sicherheitszonen zeigen (nur Vorschau)</label>
         </div>
-        <h3>Licht &amp; Farbe</h3>
+        <h3 id="sec-licht">Licht &amp; Farbe</h3>
         <div class="row wrap" id="filters"></div>
         <div class="row"><button class="ghost" id="btnAutoLight" onclick="App.autoLight()">✨ Licht &amp; Farbe automatisch</button></div>
         <div class="grid2">
@@ -176,7 +206,7 @@
       <!-- Extras -->
       <section class="tab hidden" id="tab-extras">
         <p class="hint">Neues wird an der Stelle eingefügt, an der die Vorschau gerade steht. Sticker, Bilder und GIFs kannst du in der Vorschau mit dem Finger verschieben.</p>
-        <h3>Musik</h3>
+        <h3 id="sec-musik">Musik</h3>
         <div class="grid2">
           <label>Song <select id="musicSel"></select></label>
           <label class="btn ghost filebtn">＋ Eigenen Song hinzufügen <input type="file" id="musicFile" accept="audio/*,.mp3,.m4a,.wav,.aac" hidden></label>
@@ -187,7 +217,7 @@
         </div>
         <p class="hint">Songs aus Apple Music sind kopiergeschützt und lassen sich nicht laden. Nimm eigene MP3-Dateien, die eingebaute Musik, oder füge Instagram-Musik später direkt in Instagram hinzu. Die Stimm-Lautstärke hörst du im fertigen Reel.</p>
 
-        <h3>Geräusche</h3>
+        <h3 id="sec-sfx">Geräusche</h3>
         <div class="row wrap" id="sfxBtns"></div>
         <div class="row">
           <button class="ghost" onclick="App.whooshCuts()">Whoosh bei jedem Schnitt</button>
@@ -195,11 +225,11 @@
         </div>
         <div id="sfxList" class="itemlist"></div>
 
-        <h3>Eigenes Material (B-Roll &amp; Bilder)</h3>
+        <h3 id="sec-broll">Eigenes Material (B-Roll &amp; Bilder)</h3>
         <label class="btn ghost filebtn">＋ Video oder Bild einfügen <input type="file" id="brollFile" accept="video/*,image/*" hidden></label>
         <div id="libList" class="lib"></div>
 
-        <h3>Sticker, Emojis &amp; GIFs</h3>
+        <h3 id="sec-sticker">Sticker, Emojis &amp; GIFs</h3>
         <div class="emojis" id="emojis"></div>
         <div class="row"><input id="stickerText" placeholder="Text-Sticker, z. B. TIPP"><button class="ghost" onclick="App.addTextSticker()">Einfügen</button></div>
         <div class="row wrap" id="stickerQuick"></div>
@@ -213,7 +243,7 @@
 
       <!-- Hook -->
       <section class="tab hidden" id="tab-hook">
-        <h3>Hook (Text oben am Anfang)</h3>
+        <h3 id="sec-hook">Hook (Text oben am Anfang)</h3>
         <textarea id="hookText" rows="2" placeholder="z. B. Der Fehler, den 90 % beim Posten machen"></textarea>
         <div class="grid2">
           <label>Wie lange sichtbar
@@ -232,7 +262,7 @@
         </div>
         <div id="hookIdeas" class="ideas"></div>
 
-        <h3>Endtafel (Schlusskarte)</h3>
+        <h3 id="sec-end">Endtafel (Schlusskarte)</h3>
         <textarea id="endText" rows="2" placeholder="z. B. Folge mir für mehr ehrliche Tipps"></textarea>
         <div class="grid2">
           <label>Zweite Zeile (z. B. dein Name) <input id="endSub" placeholder="@deinname"></label>
@@ -241,7 +271,7 @@
         </div>
         <div class="row"><button class="ghost" id="endPreview">Endtafel ansehen</button></div>
 
-        <h3>Caption (Text unter dem Post)</h3>
+        <h3 id="sec-caption">Caption (Text unter dem Post)</h3>
         <textarea id="caption" rows="8" placeholder="Hier steht deine Caption. Du kannst sie selbst schreiben oder Claude fragen."></textarea>
         <div class="row">
           <button onclick="App.kiCaption()" id="btnCaption">✨ Caption von Claude schreiben lassen</button>
@@ -252,7 +282,7 @@
 
       <!-- Export -->
       <section class="tab hidden" id="tab-export">
-        <h3>Reel fertig machen</h3>
+        <h3 id="sec-render">Reel fertig machen</h3>
         <p class="sub">Ich schneide das Video mit allen Einstellungen, setze Untertitel und Hook ein und mache daraus ein Video in 1080 × 1920 (9:16). Das dauert ungefähr so lange wie das fertige Reel. Lass die Seite dabei offen und den Bildschirm an.</p>
         <button class="primary big" onclick="App.render()" id="btnRender">Reel erstellen</button>
         <div class="bar big hidden" id="renderBarWrap"><div id="renderBar"></div></div>
@@ -267,7 +297,7 @@
           <div id="coverBox" class="hidden"><img id="coverImg" class="cover"><a class="btn ghost" id="dlCover">⬇ Cover herunterladen</a></div>
         </div>
 
-        <h3>Test-Reels (bis zu 5 Varianten)</h3>
+        <h3 id="sec-tests">Test-Reels (bis zu 5 Varianten)</h3>
         <p class="hint">Gleicher Inhalt, aber anderer Hook oder Look. Poste sie als Test-Reels in Instagram und schau, welche am besten läuft.</p>
         <div id="varList" class="itemlist"></div>
         <div class="row wrap">
@@ -277,7 +307,7 @@
         </div>
         <p class="sub" id="varMsg"></p>
 
-        <h3>Cover gestalten</h3>
+        <h3 id="sec-cover">Cover gestalten</h3>
         <div class="coverdesign">
           <canvas id="cvCanvas" width="1080" height="1920"></canvas>
           <div>
@@ -300,13 +330,13 @@
           </div>
         </div>
 
-        <h3>Weiterverwenden</h3>
+        <h3 id="sec-reuse">Weiterverwenden</h3>
         <div class="row wrap">
           <button class="ghost" onclick="App.planThisReel()">In Planer eintragen</button>
           <button class="ghost" onclick="App.reelToCarousel()">Karussell aus diesem Reel</button>
         </div>
 
-        <h3>Versionen &amp; Serie</h3>
+        <h3 id="sec-versions">Versionen &amp; Serie</h3>
         <div class="row"><button class="ghost" onclick="App.newVersion()">Neue Version von diesem Reel</button></div>
         <p class="hint">Gleiches Video, aber eigener Schnitt, Look und Hook. Ideal, um zwei Varianten zu vergleichen.</p>
         <div class="grid2">

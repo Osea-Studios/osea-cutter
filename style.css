@@ -210,3 +210,26 @@ button.small { padding: 6px 10px; font-size: 12px; min-height: 34px; justify-con
 .cal .pe.st-3 { background: var(--brand); color: #fff; }
 nav { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 @media (max-width: 700px) { .cal .day { min-height: 60px; } nav button { padding: 7px 11px; font-size: 13px; } }
+/* ---------- Seitenleiste */
+:root { --side: 236px; --top: 73px; }
+.side { position: fixed; top: var(--top); left: 0; bottom: 0; width: var(--side); background: var(--card); border-right: 1px solid var(--line); overflow-y: auto; padding: 10px 10px 30px; z-index: 4; -webkit-overflow-scrolling: touch; }
+.side .sg { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 16px 10px 6px; font-weight: 600; }
+.side button { display: flex; width: 100%; align-items: center; gap: 10px; background: none; border: none; color: var(--ink); border-radius: 10px; padding: 9px 10px; font-size: 14px; text-align: left; }
+.side button i { font-style: normal; width: 24px; text-align: center; font-size: 15px; flex: 0 0 auto; }
+.side button:hover { background: var(--brand-soft); opacity: 1; }
+.side button.active { background: var(--brand); color: #fff; font-weight: 600; }
+.view { margin-left: var(--side); max-width: none; }
+.view > * { max-width: 1240px; }
+.burger { display: none; background: none; color: var(--ink); border: none; font-size: 24px; padding: 4px 10px; }
+.side-back { display: none; }
+.top .logo { margin-right: auto; }
+.top { gap: 8px; }
+.right h3 { scroll-margin-top: calc(var(--top) + 12px); }
+@media (max-width: 1100px) {
+  .view { margin-left: 0; }
+  .burger { display: inline-flex; }
+  .side { transform: translateX(-100%); transition: transform .2s ease; box-shadow: 0 0 40px rgba(0,0,0,.18); z-index: 20; width: 270px; }
+  body.side-open .side { transform: none; }
+  body.side-open .side-back { display: block; position: fixed; inset: var(--top) 0 0 0; background: rgba(53,14,19,.25); z-index: 15; }
+}
+@media (pointer: coarse) { .side button { padding: 11px 10px; font-size: 15px; } }

@@ -135,7 +135,7 @@ function renderModes(el, small) {
 }
 
 async function home() {
-  $("video").pause(); show("home"); renderModes($("modes"), false);
+  $("video").pause(); show("home"); markSide("home"); renderModes($("modes"), false);
   const list = (await allProjects()).sort((a, b) => b.created - a.created);
   const tpl = await kvGet("template"), tb = $("tplBanner");
   tb.classList.toggle("hidden", !tpl);
@@ -268,7 +268,7 @@ async function openProject(id) {
       p.status = "transkript"; return;
     }
   }
-  S.project = p; S.cutMode = p.cutMode || S.cutMode; ensureFields(p); S.sel = null;
+  S.project = p; S.cutMode = p.cutMode || S.cutMode; ensureFields(p); S.sel = null; kvPut("lastId", p.id).catch(() => {});
   S.mediaDispose.forEach(f => f()); S.mediaDispose = []; S.media = new Map(); if (S.pa) S.pa.key = null;
   if (!p.autoDone) { autoMark(p.words); p.autoDone = true; }
   show("edit");
@@ -1227,12 +1227,41 @@ async function saveSettings() {
   if (S.project && !$("view-edit").classList.contains("hidden")) { fillLook(); fillHook(); }
 }
 
+// ------------------------------------------------------------ Seitenleiste: alle Funktionen auf einen Blick
+function markSide(go) { document.querySelectorAll("#side button").forEach(b => b.classList.toggle("active", b.dataset.go === go)); }
+function closeSide() { document.body.classList.remove("side-open"); }
+async function goSide(go) {
+  closeSide();
+  if (go === "new") { $("file").click(); home(); markSide("home"); return; }
+  if (go === "home") { home(); markSide(go); return; }
+  if (go === "carousel") { $("video").pause(); window.App.openCarousels(); markSide(go); return; }
+  if (go === "plan") { $("video").pause(); openPlanner(); markSide(go); return; }
+  if (go === "settings") { openSettings(); return; }
+  // Funktionen im Reel: falls keins offen ist, das zuletzt bearbeitete öffnen
+  if (!S.project || $("view-edit").classList.contains("hidden")) {
+    const id = (S.project && S.project.id) || await kvGet("lastId");
+    const p = id && await getProject(id);
+    if (!p) { home(); toast("Wähle zuerst ein Video oder öffne ein Reel aus „Meine Reels“.", 5000); return; }
+    await openProject(p.id); if ($("view-edit").classList.contains("hidden")) return;
+  }
+  const [tab, sec] = go.split(":");
+  showTab(tab);
+  if (tab === "schnitt") setBoard(sec === "board" ? "board" : "text");
+  markSide(go);
+  const el = sec && sec.startsWith("sec-") ? $(sec) : null;
+  setTimeout(() => (el || $("tabs")).scrollIntoView({ behavior: "smooth", block: "start" }), 30);
+}
+
 // ------------------------------------------------------------ Los geht's
 async function _debugWords(id, words) { const p = await getProject(id); p.words = words; p.status = "bereit"; await putProject(p); openProject(id); }
 window.App = { planThisReel: async () => { await saveNow(); $("video").pause(); openPlanner({ title: S.project.name, kind: "Reel", ref: S.project.id, status: S.project.rendered ? "Fertig" : "In Arbeit", note: S.project.caption || "" }); },
   reelToCarousel: async () => { try { $("video").pause(); await carouselFromReel(S.project.name, transcriptText()); } catch (e) { toast(e.message, 7000); } }, addVariant, variantsFromIdeas, renderVariants, autoLight, copyStyleFrom, whooshCuts, addTextSticker, gifSearch, saveCover, newVersion, nextPart, dictNow, setBoard, retry, _debugWords, home, openSettings, closeSettings, saveSettings, togglePlay, resetCuts, kiHooks, kiCaption, copyCaption, render, cover, rename, shareReel };
 (async function init() {
   try { await loadSettings(); } catch (e) { toast("Der Speicher im Browser ist nicht verfügbar (privates Surfen?)."); return; }
+  document.querySelectorAll("#side button").forEach(b => b.onclick = () => goSide(b.dataset.go));
+  $("burger").onclick = () => document.body.classList.toggle("side-open");
+  $("sideBack").onclick = closeSide;
+  document.querySelectorAll("#tabs button").forEach(b => b.addEventListener("click", () => markSide(b.dataset.tab === "schnitt" ? "schnitt" : "")));
   setupUpload(); setupScrub(); bindLook(); bindExtras(); bindCover();
   initStudio({ kvGet, kvPut, putBlob, getBlob, delBlob: (k) => tx("blobs", "readwrite", s => s.delete(k)), toast, show, ask,
     settings: () => S.settings, fonts: () => S.fonts, openProject });
