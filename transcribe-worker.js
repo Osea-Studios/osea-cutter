@@ -29,15 +29,15 @@ async function load(key) {
 }
 
 self.onmessage = async (e) => {
-  const { audio, model } = e.data;
+  const { audio, model, startAt = 0 } = e.data;
   try {
     const t = await load(model);
     postMessage({ type: "status", text: "Ich höre zu und schreibe mit …" });
     const dur = audio.length / 16000;
-    const words = [];
+    let words = [];
     // In 30-Sekunden-Stücken, damit wir Fortschritt zeigen können und der Speicher klein bleibt
     const step = 28;
-    for (let start = 0; start < dur; start += step) {
+    for (let start = startAt; start < dur; start += step) {
       const from = Math.max(0, start - 2); // 2 Sekunden Vorlauf, damit kein Wort abgeschnitten wird
       const a = Math.floor(from * 16000), b = Math.min(audio.length, Math.floor((start + step + 2) * 16000));
       const out = await t(audio.subarray(a, b), { language: "german", task: "transcribe", return_timestamps: "word" });
@@ -48,6 +48,7 @@ self.onmessage = async (e) => {
         if (!txt || s < start - 0.05 || (!last && s >= start + step)) continue;
         words.push({ t: txt, s: +s.toFixed(3), e: +Math.max(en, s + 0.05).toFixed(3) });
       }
+      postMessage({ type: "chunk", words, upTo: start + step }); words = [];
       postMessage({ type: "progress", value: Math.min(1, (start + step) / dur) });
     }
     postMessage({ type: "done", words });

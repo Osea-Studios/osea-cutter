@@ -64,7 +64,7 @@ export async function renderReel({ blob, segments, words, look, style, hook, end
 
   const stream = new MediaStream([...canvas.captureStream(30).getVideoTracks(), ...dest.stream.getAudioTracks()]);
   const mimeType = pickMime();
-  const rec = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 10_000_000, audioBitsPerSecond: 192_000 });
+  const rec = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: total > 180 ? 5_000_000 : total > 90 ? 7_000_000 : 10_000_000, audioBitsPerSecond: 192_000 });
   const parts = []; rec.ondataavailable = (e) => e.data.size && parts.push(e.data);
 
   let offset = 0, segA = 0, segI = 0, running = true, endStart = 0, recording = false;

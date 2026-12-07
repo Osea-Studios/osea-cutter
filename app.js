@@ -1,6 +1,7 @@
 // Oséa Cutter – läuft komplett im Browser (iPad-Safari). Videos und Projekte bleiben auf dem Gerät (IndexedDB).
 import { W, H, remapWords, chunkWords, drawOverlay, drawEndCard, drawSafeZones, zoomFor } from "./overlay.js";
 import { renderReel, pickMime, loadMedia } from "./render.js";
+import { decodeLong } from "./audio-extract.js";
 import { initStudio, openPlanner, carouselFromReel } from "./studio.js";
 import { FILTERS, filterCss, tintColor, analyzeLight, drawItems, syncItemVideos, drawBadge, drawFiltered, activeItems, isVideoKind,
          SFX, MUSIC, makeSfx, makeMusic, wavBlob, speakingAt } from "./media.js";
@@ -202,7 +203,10 @@ async function createProject(file) {
   finally { $("uploadBar").classList.add("hidden"); $("file").value = ""; }
 }
 
-async function decodeAudio16k(blob) {
+async function decodeAudio16k(blob, onProgress) {
+  // Zuerst sparsam: nur die Tonspur lesen (klappt auch bei 10-Minuten-Videos)
+  try { return await decodeLong(blob, onProgress); }
+  catch (e) { console.warn("Tonspur-Leser:", e.message); if (blob.size > 700e6) throw e; }
   const buf = await blob.arrayBuffer();
   const Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
   const ctx = new Ctx(1, 16000, 16000);
@@ -220,7 +224,7 @@ async function transcribe(p) {
   $("prepTitle").textContent = "Ich höre dir zu …"; $("prepMsg").textContent = "Ton wird vorbereitet …"; $("prepBar").style.width = "2%";
   const blob = await getBlob(srcKey(p));
   let audio;
-  try { audio = await decodeAudio16k(blob); }
+  try { audio = await decodeAudio16k(blob, (x) => { $("prepMsg").textContent = `Ton wird gelesen … ${Math.round(x * 100)} %`; }); }
   catch (e) { throw new Error("Den Ton aus diesem Video konnte ich nicht lesen. Versuch es bitte mit einem .mp4 oder .mov vom iPhone."); }
   if (!worker) worker = new Worker(new URL("./transcribe-worker.js", import.meta.url), { type: "module" });
   const files = {};
@@ -235,11 +239,18 @@ async function transcribe(p) {
         $("prepBar").style.width = Math.round(l / t * 30) + "%";
       }
       if (m.type === "progress") { $("prepBar").style.width = Math.round(30 + m.value * 70) + "%"; $("prepMsg").textContent = `Ich höre zu und schreibe mit … ${Math.round(m.value * 100)} %`; }
-      if (m.type === "done") ok(m.words);
+      if (m.type === "chunk") { // Zwischenstand sichern: bricht etwas ab, geht es später hier weiter
+        p.partial = { words: [...(p.partial ? p.partial.words : []), ...m.words], upTo: m.upTo, model: S.settings.whisperModel };
+        putProject(p).catch(() => {});
+      }
+      if (m.type === "done") ok([...(p.partial ? p.partial.words : [])]);
       if (m.type === "error") fail(new Error(m.text));
     };
     worker.onerror = () => { worker = null; fail(new Error("Die Spracherkennung konnte nicht geladen werden. Bitte prüfe die Internetverbindung und lade die Seite neu.")); };
-    worker.postMessage({ audio, model: S.settings.whisperModel }, [audio.buffer]);
+    const startAt = p.partial && p.partial.model === S.settings.whisperModel ? p.partial.upTo : 0;
+    if (!startAt) p.partial = null;
+    else $("prepMsg").textContent = `Ich mache bei ${fmt(startAt)} weiter …`;
+    worker.postMessage({ audio, model: S.settings.whisperModel, startAt }, [audio.buffer]);
   });
 }
 
@@ -250,7 +261,7 @@ async function openProject(id) {
   let p = await getProject(id);
   if (p.status === "transkript") {
     try {
-      p.words = applyDict(await transcribe(p)); p.status = "bereit"; await putProject(p);
+      p.words = applyDict(await transcribe(p)); p.status = "bereit"; delete p.partial; await putProject(p);
     } catch (e) {
       show("prep"); $("prepTitle").textContent = "Das hat leider nicht geklappt"; $("prepMsg").textContent = e.message;
       $("prepBar").style.width = "0";
@@ -1092,7 +1103,8 @@ async function render() {
   if (!window.MediaRecorder || !pickMime()) { toast("Dieser Browser kann leider keine Videos aufnehmen. Bitte nimm Safari auf dem iPad.", 7000); return; }
   const audioCtx = new (window.AudioContext || window.webkitAudioContext)(); // muss sofort beim Tippen passieren
   const b = $("btnRender"); b.disabled = true; $("renderBarWrap").classList.remove("hidden"); $("result").classList.add("hidden");
-  $("renderMsg").textContent = "Reel wird erstellt … bitte Seite offen und Bildschirm an lassen.";
+  $("renderMsg").textContent = "Reel wird erstellt … bitte Seite offen und Bildschirm an lassen." +
+    (S.outLen > 180 ? ` Dein Video ist ${fmt(S.outLen)} lang, das Erstellen dauert genauso lange. Hinweis: Instagram-Reels dürfen höchstens 3 Minuten lang sein.` : "");
   $("video").pause();
   let wake = null; try { wake = await navigator.wakeLock?.request("screen"); } catch {}
   try {
