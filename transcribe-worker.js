@@ -14,7 +14,10 @@ let asr = null, loadedKey = null;
 
 async function load(key) {
   if (asr && loadedKey === key) return asr;
-  const webgpu = !!(self.navigator && navigator.gpu && await navigator.gpu.requestAdapter().catch(() => null));
+  // Auf iPad/iPhone braucht der Grafikchip-Weg zu viel Speicher und Safari stürzt ab -> dort immer sparsam (WASM, 8 Bit)
+  const ua = self.navigator ? navigator.userAgent : "";
+  const apple = /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && /Safari/.test(ua) && !/Chrome/.test(ua));
+  const webgpu = !apple && !!(self.navigator && navigator.gpu && await navigator.gpu.requestAdapter().catch(() => null));
   const opts = {
     device: webgpu ? "webgpu" : "wasm",
     dtype: webgpu ? { encoder_model: "fp32", decoder_model_merged: "q4" } : "q8",

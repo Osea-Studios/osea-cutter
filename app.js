@@ -7,6 +7,9 @@ import { FILTERS, filterCss, tintColor, analyzeLight, drawItems, syncItemVideos,
          SFX, MUSIC, makeSfx, makeMusic, wavBlob, speakingAt } from "./media.js";
 
 const $ = (id) => document.getElementById(id);
+const IS_IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+// Merken, bei welchem Schritt wir sind. Stürzt Safari ab, sehen wir beim nächsten Start, wo es war.
+const step = (name, info) => { try { if (name) localStorage.setItem("osea-step", JSON.stringify({ name, info, at: Date.now() })); else localStorage.removeItem("osea-step"); } catch {} };
 
 const CUT_MODES = {
   yapping:    { name: "Rasant",       text: "Fast keine Pausen. Wort an Wort, schnell und dicht.", maxGap: 0.08, padB: 0.03, padA: 0.05 },
@@ -196,7 +199,8 @@ async function createProject(file) {
       if (from) { ensureFields(from); ensureFields(p); copyStyle(from, p); p.series.part = tpl.part; p.cutMode = from.cutMode || p.cutMode; }
       await kvPut("template", null);
     }
-    await putBlob(id + ":src", file);
+    step("Video speichern", { mb: Math.round(file.size / 1e6) });
+    await putBlob(id + ":src", file); step(null);
     await putProject(p);
     openProject(id);
   } catch (e) { toast("Das Video konnte nicht gespeichert werden: " + e.message, 7000); }
@@ -206,7 +210,7 @@ async function createProject(file) {
 async function decodeAudio16k(blob, onProgress) {
   // Zuerst sparsam: nur die Tonspur lesen (klappt auch bei 10-Minuten-Videos)
   try { return await decodeLong(blob, onProgress); }
-  catch (e) { console.warn("Tonspur-Leser:", e.message); if (blob.size > 700e6) throw e; }
+  catch (e) { console.warn("Tonspur-Leser:", e.message); if (blob.size > (IS_IOS ? 120e6 : 700e6)) throw new Error("Den Ton aus diesem Video konnte ich nicht lesen (" + e.message + ")."); }
   const buf = await blob.arrayBuffer();
   const Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
   const ctx = new Ctx(1, 16000, 16000);
@@ -224,6 +228,7 @@ async function transcribe(p) {
   $("prepTitle").textContent = "Ich höre dir zu …"; $("prepMsg").textContent = "Ton wird vorbereitet …"; $("prepBar").style.width = "2%";
   const blob = await getBlob(srcKey(p));
   let audio;
+  step("Ton lesen", { mb: Math.round(blob.size / 1e6), min: +((p.duration || 0) / 60).toFixed(1) });
   try { audio = await decodeAudio16k(blob, (x) => { $("prepMsg").textContent = `Ton wird gelesen … ${Math.round(x * 100)} %`; }); }
   catch (e) { throw new Error("Den Ton aus diesem Video konnte ich nicht lesen. Versuch es bitte mit einem .mp4 oder .mov vom iPhone."); }
   if (!worker) worker = new Worker(new URL("./transcribe-worker.js", import.meta.url), { type: "module" });
@@ -243,10 +248,11 @@ async function transcribe(p) {
         p.partial = { words: [...(p.partial ? p.partial.words : []), ...m.words], upTo: m.upTo, model: S.settings.whisperModel };
         putProject(p).catch(() => {});
       }
-      if (m.type === "done") ok([...(p.partial ? p.partial.words : [])]);
+      if (m.type === "done") { ok([...(p.partial ? p.partial.words : [])]); worker.terminate(); worker = null; } // Speicher wieder freigeben
       if (m.type === "error") fail(new Error(m.text));
     };
     worker.onerror = () => { worker = null; fail(new Error("Die Spracherkennung konnte nicht geladen werden. Bitte prüfe die Internetverbindung und lade die Seite neu.")); };
+    step("Spracherkennung", { mb: Math.round(blob.size / 1e6), min: +((p.duration || 0) / 60).toFixed(1), model: S.settings.whisperModel });
     const startAt = p.partial && p.partial.model === S.settings.whisperModel ? p.partial.upTo : 0;
     if (!startAt) p.partial = null;
     else $("prepMsg").textContent = `Ich mache bei ${fmt(startAt)} weiter …`;
@@ -261,9 +267,9 @@ async function openProject(id) {
   let p = await getProject(id);
   if (p.status === "transkript") {
     try {
-      p.words = applyDict(await transcribe(p)); p.status = "bereit"; delete p.partial; await putProject(p);
+      p.words = applyDict(await transcribe(p)); p.status = "bereit"; delete p.partial; await putProject(p); step(null);
     } catch (e) {
-      show("prep"); $("prepTitle").textContent = "Das hat leider nicht geklappt"; $("prepMsg").textContent = e.message;
+      step(null); show("prep"); $("prepTitle").textContent = "Das hat leider nicht geklappt"; $("prepMsg").textContent = e.message;
       $("prepBar").style.width = "0";
       p.status = "transkript"; return;
     }
@@ -1109,13 +1115,13 @@ async function render() {
   let wake = null; try { wake = await navigator.wakeLock?.request("screen"); } catch {}
   try {
     await saveNow();
-    const p = S.project;
+    const p = S.project; step("Reel erstellen", { min: +(S.outLen / 60).toFixed(1) });
     const blob = await buildReel(audioCtx, null, (x) => { $("renderBar").style.width = Math.round(x * 100) + "%"; }, (m) => { $("renderMsg").textContent = m + (S.outLen > 180 ? ` Dein Video ist ${fmt(S.outLen)} lang, das Erstellen dauert genauso lange. Instagram-Reels dürfen höchstens 3 Minuten lang sein.` : ""); });
     await putBlob(p.id + ":reel", blob);
     p.rendered = true; p.renderedAt = Date.now(); p.reelType = blob.type; await putProject(p);
-    $("renderMsg").textContent = "Dein Reel ist fertig."; $("renderBarWrap").classList.add("hidden");
+    $("renderMsg").textContent = "Dein Reel ist fertig."; $("renderBarWrap").classList.add("hidden"); step(null);
     showResult();
-  } catch (e) { $("renderMsg").textContent = "Das hat nicht geklappt: " + e.message; }
+  } catch (e) { step(null); $("renderMsg").textContent = "Das hat nicht geklappt: " + e.message; }
   finally { b.disabled = false; audioCtx.close().catch(() => {}); try { wake && wake.release(); } catch {} }
 }
 
@@ -1258,6 +1264,16 @@ window.App = { planThisReel: async () => { await saveNow(); $("video").pause(); 
   reelToCarousel: async () => { try { $("video").pause(); await carouselFromReel(S.project.name, transcriptText()); } catch (e) { toast(e.message, 7000); } }, addVariant, variantsFromIdeas, renderVariants, autoLight, copyStyleFrom, whooshCuts, addTextSticker, gifSearch, saveCover, newVersion, nextPart, dictNow, setBoard, retry, _debugWords, home, openSettings, closeSettings, saveSettings, togglePlay, resetCuts, kiHooks, kiCaption, copyCaption, render, cover, rename, shareReel };
 (async function init() {
   try { await loadSettings(); } catch (e) { toast("Der Speicher im Browser ist nicht verfügbar (privates Surfen?)."); return; }
+  try {
+    const last = JSON.parse(localStorage.getItem("osea-step") || "null");
+    if (last && Date.now() - last.at < 6 * 3600e3) {
+      S.crash = last; step(null);
+      const i = last.info || {};
+      setTimeout(() => toast(`Safari hat die App beim Schritt „${last.name}“ neu geladen (zu wenig Speicher)` +
+        (i.min ? `, Video ${String(i.min).replace(".", ",")} Min.` : "") + (i.mb ? `, ${i.mb} MB` : "") +
+        (last.name === "Spracherkennung" ? ". Öffne das Reel einfach wieder, ich mache an der letzten Stelle weiter." : ". Schließ andere Tabs und versuch es nochmal."), 12000), 800);
+    }
+  } catch {}
   document.querySelectorAll("#side button").forEach(b => b.onclick = () => goSide(b.dataset.go));
   $("burger").onclick = () => document.body.classList.toggle("side-open");
   $("sideBack").onclick = closeSide;
