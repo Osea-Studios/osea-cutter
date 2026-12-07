@@ -1,0 +1,8 @@
+[
+  {"id": "klar", "name": "Klar", "beschreibung": "Weiße Schrift, aktives Wort in deiner Akzentfarbe", "fontSize": 74, "wordsPerLine": 4, "highlight": true, "outline": 5, "bold": true},
+  {"id": "pop", "name": "Pop", "beschreibung": "Großbuchstaben, aktives Wort springt leicht", "fontSize": 86, "wordsPerLine": 3, "highlight": true, "pop": true, "uppercase": true, "outline": 7, "bold": true},
+  {"id": "wort", "name": "Wort für Wort", "beschreibung": "Immer nur ein Wort, groß in der Mitte", "fontSize": 110, "oneWord": true, "highlight": false, "uppercase": true, "outline": 8, "bold": true},
+  {"id": "box", "name": "Box", "beschreibung": "Text auf einer Farbfläche, ruhig und gut lesbar", "fontSize": 66, "wordsPerLine": 5, "highlight": true, "box": true, "boxPadding": 16, "bold": true},
+  {"id": "leise", "name": "Leise", "beschreibung": "Kleiner, ohne Hervorhebung – für ruhige Reels", "fontSize": 58, "wordsPerLine": 6, "highlight": false, "outline": 3, "bold": false, "shadow": 1},
+  {"id": "editorial", "name": "Editorial", "beschreibung": "Durchsichtige dunkle Box, elegante Wirkung", "fontSize": 62, "wordsPerLine": 5, "highlight": true, "box": true, "boxAlpha": 90, "boxPadding": 18, "bold": false}
+]

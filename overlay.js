@@ -1,0 +1,140 @@
+// Zeichnet Untertitel und Hook auf ein 1080x1920-Canvas. Wird für die Vorschau UND den Export benutzt,
+// damit das fertige Reel genau so aussieht wie die Vorschau.
+export const W = 1080, H = 1920;
+
+export function remapWords(words, segments) {
+  const out = []; const starts = []; let off = 0;
+  for (const [a, b] of segments) { starts.push(off); off += b - a; }
+  for (const w of words) {
+    if (w.cut) continue;
+    const mid = (w.s + w.e) / 2;
+    for (let i = 0; i < segments.length; i++) {
+      const [a, b] = segments[i];
+      if (a <= mid && mid <= b) {
+        const s = starts[i] + Math.max(0, w.s - a), e = starts[i] + Math.min(b - a, w.e - a);
+        out.push({ t: w.t, s, e: Math.max(e, s + 0.05) });
+        break;
+      }
+    }
+  }
+  return { words: out, total: off };
+}
+
+export function chunkWords(words, per) {
+  const out = []; let cur = [];
+  for (const w of words) {
+    if (cur.length && (cur.length >= per || w.s - cur[cur.length - 1].e > 0.6)) { out.push(cur); cur = []; }
+    cur.push(w);
+    if (/[.!?]$/.test(w.t)) { out.push(cur); cur = []; }
+  }
+  if (cur.length) out.push(cur);
+  // Ende jeder Zeile festlegen
+  out.forEach((ch, i) => {
+    const last = ch[ch.length - 1].e, nxt = out[i + 1] ? out[i + 1][0].s : 1e9;
+    ch.end = nxt - last < 1.0 ? Math.min(nxt, last + 0.35) : last + 0.2;
+  });
+  return out;
+}
+
+function hexA(hex, a = 1) {
+  const n = parseInt((hex || "#000000").slice(1), 16);
+  return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`;
+}
+
+function wrap(ctx, items, maxW) { // items: [{text, w}] -> Zeilen
+  const space = ctx.measureText(" ").width; const lines = []; let cur = [], width = 0;
+  for (const it of items) {
+    const add = (cur.length ? space : 0) + it.w;
+    if (cur.length && width + add > maxW) { lines.push({ items: cur, width }); cur = []; width = 0; }
+    width += (cur.length ? space : 0) + it.w; cur.push(it);
+  }
+  if (cur.length) lines.push({ items: cur, width });
+  return { lines, space };
+}
+
+// chunks = Ergebnis von chunkWords (vorberechnet), t = Zeit im fertigen Reel
+export function drawOverlay(ctx, t, chunks, look, style, hook) {
+  ctx.clearRect(0, 0, W, H);
+  const scale = +style.sizeScale || 1;
+  ctx.textBaseline = "middle"; ctx.textAlign = "left"; ctx.lineJoin = "round";
+
+  // ---- Untertitel
+  if (style.subtitles !== false && chunks) {
+    const ch = chunks.find(c => t >= c[0].s - 0.02 && t < c.end);
+    if (ch) {
+      const size = look.fontSize * scale;
+      const weight = look.bold === false ? 500 : 800;
+      ctx.font = `${weight} ${size}px "${style.font}", "Helvetica Neue", Arial, sans-serif`;
+      let active = -1;
+      if (look.highlight) for (let i = 0; i < ch.length; i++) if (t >= ch[i].s - 0.03 && (i + 1 < ch.length ? t < ch[i + 1].s : true)) active = i;
+      const items = ch.map((w, i) => { const text = look.uppercase ? w.t.toUpperCase() : w.t; return { text, w: ctx.measureText(text).width, i }; });
+      const { lines, space } = wrap(ctx, items, W - 180);
+      const pad = look.box ? (look.boxPadding || 14) : 0;
+      const lh = size * 1.22 + pad * 2 * (look.box ? 0.55 : 0);
+      const cy = H * (+style.position || 68) / 100;
+      let y = cy - (lines.length - 1) * lh / 2;
+      for (const ln of lines) {
+        let x = W / 2 - ln.width / 2;
+        if (look.box) {
+          ctx.fillStyle = hexA(style.boxColor, look.boxAlpha ? 1 - look.boxAlpha / 255 : 1);
+          ctx.fillRect(x - pad * 1.3, y - size * 0.62 - pad * 0.5, ln.width + pad * 2.6, size * 1.24 + pad);
+        }
+        for (const it of ln.items) {
+          const isA = it.i === active;
+          ctx.save();
+          if (isA && look.pop) { const cx = x + it.w / 2; ctx.translate(cx, y); ctx.scale(1.12, 1.12); ctx.translate(-cx, -y); }
+          if (!look.box && look.outline) {
+            ctx.lineWidth = look.outline * 2 * scale; ctx.strokeStyle = "rgba(0,0,0,0.92)";
+            ctx.strokeText(it.text, x, y);
+          }
+          if (!look.box && look.shadow) { ctx.shadowColor = "rgba(0,0,0,.45)"; ctx.shadowOffsetY = look.shadow * 2; ctx.shadowBlur = 6; }
+          ctx.fillStyle = isA ? style.accentColor : style.textColor;
+          ctx.fillText(it.text, x, y);
+          ctx.restore();
+          x += it.w + space;
+        }
+        y += lh;
+      }
+    }
+  }
+
+  // ---- Hook
+  const ht = (hook && hook.text || "").trim();
+  const dur = hook ? +hook.duration : 0;
+  if (ht && (dur === 0 || t < dur)) {
+    const size = (look.hookSize || 78) * scale;
+    ctx.font = `800 ${size}px "${style.hookFont || style.font}", "Helvetica Neue", Arial, sans-serif`;
+    const lines = [];
+    for (const para of (hook.uppercase ? ht.toUpperCase() : ht).split("\n")) {
+      const items = para.split(/\s+/).filter(Boolean).map(text => ({ text, w: ctx.measureText(text).width }));
+      lines.push(...wrap(ctx, items, W - 200).lines);
+    }
+    const pad = 22, lh = size * 1.18 + pad * 0.9;
+    let y = H * (hook.position ?? 14) / 100 + size * 0.6 + pad;
+    const { space } = wrap(ctx, [], 1);
+    for (const ln of lines) {
+      const x0 = W / 2 - ln.width / 2;
+      ctx.fillStyle = style.hookBg; ctx.fillRect(x0 - pad * 1.4, y - size * 0.62 - pad * 0.45, ln.width + pad * 2.8, size * 1.24 + pad * 0.9);
+      ctx.fillStyle = style.hookText; let x = x0;
+      for (const it of ln.items) { ctx.fillText(it.text, x, y); x += it.w + space; }
+      y += lh;
+    }
+  }
+}
+
+// Bild in 9:16 einpassen (füllen), mit Zoom
+export function drawVideoCover(ctx, video, zoom = 1) {
+  const vw = video.videoWidth, vh = video.videoHeight;
+  if (!vw || !vh) return;
+  const s = Math.max(W / vw, H / vh) * zoom;
+  const dw = vw * s, dh = vh * s;
+  ctx.drawImage(video, (W - dw) / 2, (H - dh) / 2, dw, dh);
+}
+
+export function drawBrightness(ctx, b) {
+  b = +b || 0; if (!b) return;
+  ctx.save();
+  if (b > 0) { ctx.globalCompositeOperation = "soft-light"; ctx.fillStyle = `rgba(255,255,255,${Math.min(1, b * 3)})`; }
+  else { ctx.fillStyle = `rgba(0,0,0,${Math.min(1, -b * 1.6)})`; }
+  ctx.fillRect(0, 0, W, H); ctx.restore();
+}

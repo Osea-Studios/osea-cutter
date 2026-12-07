@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Oséa Cutter</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Oséa Cutter">
+<meta name="theme-color" content="#eeeae7">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="style.css">
+<style>
+@font-face{font-family:Montserrat;font-weight:400;src:url(fonts/montserrat-latin-400-normal.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2212}
+@font-face{font-family:Montserrat;font-weight:400;src:url(fonts/montserrat-latin-ext-400-normal.woff2) format("woff2");unicode-range:U+0100-02AF,U+1E00-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:Montserrat;font-weight:600;src:url(fonts/montserrat-latin-600-normal.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2212}
+@font-face{font-family:Montserrat;font-weight:600;src:url(fonts/montserrat-latin-ext-600-normal.woff2) format("woff2");unicode-range:U+0100-02AF,U+1E00-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:Montserrat;font-weight:700 900;src:url(fonts/montserrat-latin-800-normal.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2212}
+@font-face{font-family:Montserrat;font-weight:700 900;src:url(fonts/montserrat-latin-ext-800-normal.woff2) format("woff2");unicode-range:U+0100-02AF,U+1E00-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="logo" id="appName" onclick="App.home()">Oséa Cutter</div>
+  <nav>
+    <button class="ghost" onclick="App.home()">Meine Reels</button>
+    <button class="ghost" onclick="App.openSettings()">Einstellungen</button>
+  </nav>
+</header>
+
+<!-- Startseite -->
+<main id="view-home" class="view">
+  <section class="hero">
+    <h1>Du sprichst. Das Studio schneidet.</h1>
+    <p class="sub">Video rein, Ähs und Pausen raus, Untertitel drauf, fertig für Instagram.</p>
+  </section>
+
+  <section class="card">
+    <h2>1. Wie soll geschnitten werden?</h2>
+    <div class="modes" id="modes"></div>
+  </section>
+
+  <section class="card">
+    <h2>2. Video auswählen</h2>
+    <label class="drop" id="drop">
+      <input type="file" id="file" accept="video/*" hidden>
+      <div class="drop-inner">
+        <div class="drop-icon">⬆</div>
+        <b>Tippe hier und wähle dein Video</b> <span class="hint">(aus Fotos oder Dateien, am Computer auch per Ziehen)</span>
+        <div class="hint">Am besten hochkant (9:16). Ein langes 4K-Video braucht beim Hochladen etwas Zeit.</div>
+      </div>
+    </label>
+    <div class="upload-bar hidden" id="uploadBar"><div></div><span>Video wird hochgeladen …</span></div>
+  </section>
+
+  <section class="card">
+    <h2>Meine Reels</h2>
+    <div id="projects" class="projects"></div>
+  </section>
+</main>
+
+<!-- Vorbereitung -->
+<main id="view-prep" class="view hidden">
+  <section class="card center">
+    <h2 id="prepTitle">Einen Moment …</h2>
+    <p id="prepMsg" class="sub"></p>
+    <div class="bar big"><div id="prepBar"></div></div>
+    <div class="row" style="justify-content:center"><button class="ghost" onclick="App.retry()">Nochmal versuchen</button><button class="ghost" onclick="App.home()">Zur Übersicht</button></div>
+    <p class="hint">Alles passiert auf deinem iPad. Dein Video verlässt es nicht. Bitte lass die Seite dabei offen und den Bildschirm an.</p>
+  </section>
+</main>
+
+<!-- Editor -->
+<main id="view-edit" class="view hidden">
+  <div class="editor">
+    <div class="left">
+      <div class="phone" id="phone">
+        <video id="video" playsinline preload="auto"></video>
+        <canvas id="ov" width="1080" height="1920"></canvas>
+      </div>
+      <div class="controls">
+        <button class="round" id="playBtn" onclick="App.togglePlay()">▶</button>
+        <div class="scrub" id="scrub"><div id="scrubFill"></div></div>
+        <span id="timeLbl" class="mono">0:00</span>
+      </div>
+      <div class="lengths" id="lengths"></div>
+    </div>
+
+    <div class="right">
+      <input class="title-input" id="projName" onchange="App.rename(this.value)">
+      <div class="tabs" id="tabs">
+        <button data-tab="schnitt" class="active">1 · Schnitt</button>
+        <button data-tab="look">2 · Look</button>
+        <button data-tab="hook">3 · Hook &amp; Caption</button>
+        <button data-tab="export">4 · Fertig</button>
+      </div>
+
+      <!-- Schnitt -->
+      <section class="tab" id="tab-schnitt">
+        <div class="row wrap" id="cutModesSmall"></div>
+        <div class="tool-row">
+          <span class="lbl">Klick auf ein Wort:</span>
+          <div class="seg" id="clickMode">
+            <button data-m="cut" class="active">✂ raus / rein</button>
+            <button data-m="play">▶ ab hier abspielen</button>
+            <button data-m="edit">✎ Text korrigieren</button>
+          </div>
+        </div>
+        <div class="words" id="words"></div>
+        <div class="legend">
+          <span><i class="w cut">durchgestrichen</i> = wird rausgeschnitten</span>
+          <span><i class="w auto cut">Füllwort</i> = von mir automatisch erkannt</span>
+          <span><i class="pause">⏸ 1,2 s</i> = Pause wird gekürzt</span>
+        </div>
+        <div class="row">
+          <button class="ghost" onclick="App.resetCuts(true)">Automatik neu anwenden</button>
+          <button class="ghost" onclick="App.resetCuts(false)">Alles wieder rein</button>
+        </div>
+      </section>
+
+      <!-- Look -->
+      <section class="tab hidden" id="tab-look">
+        <h3>Untertitel-Stil</h3>
+        <div class="looks" id="looks"></div>
+        <label class="check"><input type="checkbox" id="subOn"> Untertitel anzeigen</label>
+        <div class="grid2">
+          <label>Schrift <select id="font"></select></label>
+          <label>Größe <input type="range" id="sizeScale" min="0.6" max="1.6" step="0.05"></label>
+          <label>Textfarbe <input type="color" id="textColor"></label>
+          <label>Akzentfarbe (aktives Wort) <input type="color" id="accentColor"></label>
+          <label>Box-Farbe <input type="color" id="boxColor"></label>
+          <label>Höhe im Bild <input type="range" id="position" min="15" max="88" step="1"></label>
+        </div>
+        <h3>Bild</h3>
+        <div class="grid2">
+          <label>Zoom <input type="range" id="zoom" min="1" max="1.4" step="0.02"></label>
+          <label>Helligkeit <input type="range" id="brightness" min="-0.15" max="0.2" step="0.01"></label>
+        </div>
+        <p class="hint">Tipp: Deine Markenfarben und Schriften stellst du einmal unter „Einstellungen“ ein, dann sind sie bei jedem neuen Reel schon da.</p>
+      </section>
+
+      <!-- Hook -->
+      <section class="tab hidden" id="tab-hook">
+        <h3>Hook (Text oben am Anfang)</h3>
+        <textarea id="hookText" rows="2" placeholder="z. B. Der Fehler, den 90 % beim Posten machen"></textarea>
+        <div class="grid2">
+          <label>Wie lange sichtbar
+            <select id="hookDur">
+              <option value="2">2 Sekunden</option><option value="3">3 Sekunden</option>
+              <option value="5">5 Sekunden</option><option value="0">das ganze Video</option>
+            </select></label>
+          <label>Höhe im Bild <input type="range" id="hookPos" min="5" max="45" step="1"></label>
+          <label>Hintergrund <input type="color" id="hookBg"></label>
+          <label>Schriftfarbe <input type="color" id="hookTextColor"></label>
+          <label>Schrift <select id="hookFont"></select></label>
+          <label class="check"><input type="checkbox" id="hookUpper"> GROSSBUCHSTABEN</label>
+        </div>
+        <div class="row">
+          <button onclick="App.kiHooks()" id="btnHooks">✨ Hook-Ideen von Claude</button>
+        </div>
+        <div id="hookIdeas" class="ideas"></div>
+
+        <h3>Caption (Text unter dem Post)</h3>
+        <textarea id="caption" rows="8" placeholder="Hier steht deine Caption. Du kannst sie selbst schreiben oder Claude fragen."></textarea>
+        <div class="row">
+          <button onclick="App.kiCaption()" id="btnCaption">✨ Caption von Claude schreiben lassen</button>
+          <button class="ghost" onclick="App.copyCaption()">Kopieren</button>
+        </div>
+        <p class="hint" id="kiHint"></p>
+      </section>
+
+      <!-- Export -->
+      <section class="tab hidden" id="tab-export">
+        <h3>Reel fertig machen</h3>
+        <p class="sub">Ich schneide das Video mit allen Einstellungen, setze Untertitel und Hook ein und mache daraus ein Video in 1080 × 1920 (9:16). Das dauert ungefähr so lange wie das fertige Reel. Lass die Seite dabei offen und den Bildschirm an.</p>
+        <button class="primary big" onclick="App.render()" id="btnRender">Reel erstellen</button>
+        <div class="bar big hidden" id="renderBarWrap"><div id="renderBar"></div></div>
+        <p id="renderMsg" class="sub"></p>
+        <div id="result" class="hidden">
+          <video id="resultVideo" controls playsinline class="result-video"></video>
+          <div class="row">
+            <button class="primary hidden" id="shareReel" onclick="App.shareReel()">In Fotos sichern / teilen</button>
+            <a class="btn primary" id="dlReel">⬇ Reel herunterladen</a>
+            <button class="ghost" onclick="App.cover()">Aktuelles Bild als Cover speichern</button>
+          </div>
+          <div id="coverBox" class="hidden"><img id="coverImg" class="cover"><a class="btn ghost" id="dlCover">⬇ Cover herunterladen</a></div>
+        </div>
+      </section>
+    </div>
+  </div>
+</main>
+
+<!-- Einstellungen -->
+<div class="modal hidden" id="settings">
+  <div class="modal-box">
+    <h2>Einstellungen</h2>
+    <div class="grid2">
+      <label>Name der App <input id="s_appName"></label>
+      <label>Spracherkennung
+        <select id="s_whisperModel">
+          <option value="schnell">Schnell (Modell ca. 80 MB)</option>
+          <option value="genau">Genauer (Modell ca. 250 MB, langsamer)</option>
+        </select></label>
+    </div>
+    <label>Über deine Marke (hilft Claude bei Hooks &amp; Captions)
+      <textarea id="s_brand" rows="2" placeholder="z. B. Ich bin Coach für Selbstwert, spreche Frauen 25–40 an, warm und direkt."></textarea></label>
+    <h3>Markenfarben &amp; Schrift (Standard für neue Reels)</h3>
+    <div class="grid3">
+      <label>Text <input type="color" id="s_textColor"></label>
+      <label>Akzent <input type="color" id="s_accentColor"></label>
+      <label>Box <input type="color" id="s_boxColor"></label>
+      <label>Hook-Hintergrund <input type="color" id="s_hookBg"></label>
+      <label>Hook-Schrift <input type="color" id="s_hookText"></label>
+      <label>Schrift <select id="s_font"></select></label>
+    </div>
+    <label>Eigene Schrift hinzufügen (.ttf, .otf oder .woff2) <input type="file" id="s_fontFile" accept=".ttf,.otf,.woff,.woff2,font/*"></label>
+    <p class="hint" id="s_fontList"></p>
+    <h3>Claude (optional, für Hooks &amp; Captions)</h3>
+    <label>API-Schlüssel <input id="s_apiKey" type="password" placeholder="sk-ant-…  (leer lassen = nicht ändern)" autocomplete="off"></label>
+    <p class="hint" id="s_keyState"></p>
+    <label>Beispiele deiner eigenen Captions (damit Claude wie du schreibt)
+      <textarea id="s_captionExamples" rows="4"></textarea></label>
+    <div class="row end">
+      <button class="ghost" onclick="App.closeSettings()">Abbrechen</button>
+      <button class="primary" onclick="App.saveSettings()">Speichern</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast hidden" id="toast"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
