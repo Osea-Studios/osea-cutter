@@ -1110,7 +1110,7 @@ async function render() {
   try {
     await saveNow();
     const p = S.project;
-    const blob = await buildReel(audioCtx, null, (x) => { $("renderBar").style.width = Math.round(x * 100) + "%"; }, (m) => { $("renderMsg").textContent = m; });
+    const blob = await buildReel(audioCtx, null, (x) => { $("renderBar").style.width = Math.round(x * 100) + "%"; }, (m) => { $("renderMsg").textContent = m + (S.outLen > 180 ? ` Dein Video ist ${fmt(S.outLen)} lang, das Erstellen dauert genauso lange. Instagram-Reels dürfen höchstens 3 Minuten lang sein.` : ""); });
     await putBlob(p.id + ":reel", blob);
     p.rendered = true; p.renderedAt = Date.now(); p.reelType = blob.type; await putProject(p);
     $("renderMsg").textContent = "Dein Reel ist fertig."; $("renderBarWrap").classList.add("hidden");
