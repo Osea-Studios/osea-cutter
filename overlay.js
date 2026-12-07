@@ -6,13 +6,13 @@ export function remapWords(words, segments) {
   const out = []; const starts = []; let off = 0;
   for (const [a, b] of segments) { starts.push(off); off += b - a; }
   for (const w of words) {
-    if (w.cut) continue;
+    if (w.cut || w.deleted) continue;
     const mid = (w.s + w.e) / 2;
     for (let i = 0; i < segments.length; i++) {
       const [a, b] = segments[i];
       if (a <= mid && mid <= b) {
         const s = starts[i] + Math.max(0, w.s - a), e = starts[i] + Math.min(b - a, w.e - a);
-        out.push({ t: w.t, s, e: Math.max(e, s + 0.05) });
+        out.push({ t: w.t, s, e: Math.max(e, s + 0.05), i: words.indexOf(w), seg: i });
         break;
       }
     }
@@ -64,10 +64,12 @@ export function drawOverlay(ctx, t, chunks, look, style, hook) {
     if (ch) {
       const size = look.fontSize * scale;
       const weight = look.bold === false ? 500 : 800;
-      ctx.font = `${weight} ${size}px "${style.font}", "Helvetica Neue", Arial, sans-serif`;
+      ctx.font = `${look.italic ? "italic " : ""}${weight} ${size}px "${style.font}", "Helvetica Neue", Arial, sans-serif`;
+      if ("letterSpacing" in ctx) ctx.letterSpacing = (look.spacing || 0) * scale + "px";
+      const fg = look.invert ? style.boxColor : style.textColor, bg = look.invert ? style.textColor : style.boxColor;
       let active = -1;
       if (look.highlight) for (let i = 0; i < ch.length; i++) if (t >= ch[i].s - 0.03 && (i + 1 < ch.length ? t < ch[i + 1].s : true)) active = i;
-      const items = ch.map((w, i) => { const text = look.uppercase ? w.t.toUpperCase() : w.t; return { text, w: ctx.measureText(text).width, i }; });
+      const items = ch.map((w, i) => { const text = look.uppercase ? w.t.toUpperCase() : look.lowercase ? w.t.toLowerCase().replace(/[.,!?;:]+$/, "") : w.t; return { text, w: ctx.measureText(text).width, i }; });
       const { lines, space } = wrap(ctx, items, W - 180);
       const pad = look.box ? (look.boxPadding || 14) : 0;
       const lh = size * 1.22 + pad * 2 * (look.box ? 0.55 : 0);
@@ -76,19 +78,24 @@ export function drawOverlay(ctx, t, chunks, look, style, hook) {
       for (const ln of lines) {
         let x = W / 2 - ln.width / 2;
         if (look.box) {
-          ctx.fillStyle = hexA(style.boxColor, look.boxAlpha ? 1 - look.boxAlpha / 255 : 1);
+          ctx.fillStyle = hexA(bg, look.boxAlpha ? 1 - look.boxAlpha / 255 : 1);
           ctx.fillRect(x - pad * 1.3, y - size * 0.62 - pad * 0.5, ln.width + pad * 2.6, size * 1.24 + pad);
         }
         for (const it of ln.items) {
           const isA = it.i === active;
           ctx.save();
           if (isA && look.pop) { const cx = x + it.w / 2; ctx.translate(cx, y); ctx.scale(1.12, 1.12); ctx.translate(-cx, -y); }
-          if (!look.box && look.outline) {
+          if (!look.box && look.outline && !(isA && look.wordBox)) {
             ctx.lineWidth = look.outline * 2 * scale; ctx.strokeStyle = "rgba(0,0,0,0.92)";
             ctx.strokeText(it.text, x, y);
           }
           if (!look.box && look.shadow) { ctx.shadowColor = "rgba(0,0,0,.45)"; ctx.shadowOffsetY = look.shadow * 2; ctx.shadowBlur = 6; }
-          ctx.fillStyle = isA ? style.accentColor : style.textColor;
+          if (isA && look.wordBox) {
+            ctx.save(); ctx.shadowColor = "transparent";
+            ctx.fillStyle = style.accentColor; const px = size * 0.18;
+            roundRect(ctx, x - px, y - size * 0.6, it.w + px * 2, size * 1.2, size * 0.18); ctx.fill(); ctx.restore();
+            ctx.fillStyle = style.boxColor;
+          } else ctx.fillStyle = isA && !look.wordBox ? style.accentColor : fg;
           ctx.fillText(it.text, x, y);
           ctx.restore();
           x += it.w + space;
@@ -98,6 +105,7 @@ export function drawOverlay(ctx, t, chunks, look, style, hook) {
     }
   }
 
+  if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
   // ---- Hook
   const ht = (hook && hook.text || "").trim();
   const dur = hook ? +hook.duration : 0;
@@ -137,4 +145,54 @@ export function drawBrightness(ctx, b) {
   if (b > 0) { ctx.globalCompositeOperation = "soft-light"; ctx.fillStyle = `rgba(255,255,255,${Math.min(1, b * 3)})`; }
   else { ctx.fillStyle = `rgba(0,0,0,${Math.min(1, -b * 1.6)})`; }
   ctx.fillRect(0, 0, W, H); ctx.restore();
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+
+// Endtafel: Schlusskarte über dem letzten Bild. p = 0..1 (Einblendung)
+export function drawEndCard(ctx, end, style, p = 1) {
+  const txt = (end && end.text || "").trim(); if (!txt) return;
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, p * 3);
+  ctx.fillStyle = hexA(style.boxColor, 0.82); ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = style.textColor; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  const size = 84; ctx.font = `800 ${size}px "${style.font}", "Helvetica Neue", Arial, sans-serif`;
+  const lines = [];
+  for (const para of txt.split("\n")) {
+    const items = para.split(/\s+/).filter(Boolean).map(text => ({ text, w: ctx.measureText(text).width }));
+    for (const ln of wrap(ctx, items, W - 220).lines) lines.push(ln.items.map(i => i.text).join(" "));
+  }
+  const sub = (end.sub || "").trim();
+  const total = lines.length * size * 1.2 + (sub ? 120 : 0);
+  let y = H / 2 - total / 2 + size * 0.6;
+  for (const l of lines) { ctx.fillText(l, W / 2, y); y += size * 1.2; }
+  if (sub) {
+    ctx.font = `600 52px "${style.font}", "Helvetica Neue", Arial, sans-serif`;
+    const w = ctx.measureText(sub).width + 80;
+    ctx.fillStyle = style.accentColor; roundRect(ctx, W / 2 - w / 2, y + 10, w, 90, 45); ctx.fill();
+    ctx.fillStyle = style.boxColor; ctx.fillText(sub, W / 2, y + 56);
+  }
+  ctx.restore();
+}
+
+// Sicherheitszonen: Bereiche, die Instagram mit Knöpfen und Text verdeckt (nur Vorschau)
+export function drawSafeZones(ctx) {
+  ctx.save();
+  ctx.fillStyle = "rgba(220,40,60,0.22)"; ctx.strokeStyle = "rgba(255,255,255,0.7)"; ctx.setLineDash([14, 10]); ctx.lineWidth = 3;
+  const zones = [[0, 0, W, 210], [0, H - 440, W, 440], [W - 150, 900, 150, H - 900 - 440]];
+  for (const [x, y, w, h] of zones) { ctx.fillRect(x, y, w, h); ctx.strokeRect(x + 1, y + 1, w - 2, h - 2); }
+  ctx.fillStyle = "rgba(255,255,255,0.9)"; ctx.font = "600 34px Montserrat, Arial"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText("hier verdeckt Instagram", W / 2, H - 220); ctx.fillText("hier verdeckt Instagram", W / 2, 105);
+  ctx.restore();
+}
+
+// Zoom-Sprünge: bei jedem Schnitt abwechselnd etwas näher ran (verdeckt die Schnitte)
+export function zoomFor(segIndex, style) {
+  const base = +style.zoom || 1, m = style.jumpZoom || "aus";
+  if (m === "aus" || segIndex < 0) return base;
+  const f = m === "stark" ? 1.18 : 1.09;
+  return segIndex % 2 === 1 ? base * f : base;
 }

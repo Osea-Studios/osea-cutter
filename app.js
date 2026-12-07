@@ -1,5 +1,5 @@
 // Oséa Cutter – läuft komplett im Browser (iPad-Safari). Videos und Projekte bleiben auf dem Gerät (IndexedDB).
-import { W, H, remapWords, chunkWords, drawOverlay } from "./overlay.js";
+import { W, H, remapWords, chunkWords, drawOverlay, drawEndCard, drawSafeZones, zoomFor } from "./overlay.js";
 import { renderReel, pickMime } from "./render.js";
 
 const $ = (id) => document.getElementById(id);
@@ -16,16 +16,25 @@ const norm = (t) => t.toLowerCase().replace(/[.,!?;:„“"'»«()\-–]/g, "");
 const DEFAULTS = {
   appName: "Oséa Cutter", brand: "", textColor: "#EEEAE7", accentColor: "#E8B4B8", boxColor: "#350E13",
   hookBg: "#EEEAE7", hookText: "#350E13", font: "Montserrat", hookFont: "", look: "box", cutMode: "natuerlich",
-  whisperModel: "schnell", apiKey: "", captionExamples: "",
+  whisperModel: "schnell", apiKey: "", captionExamples: "", dictionary: "Oséa",
 };
 const SYSTEM_FONTS = ["Montserrat", "Helvetica Neue", "Avenir Next", "Futura", "Gill Sans", "Georgia", "Didot", "Baskerville", "Arial", "Verdana", "Trebuchet MS", "Times New Roman", "Courier New"];
 const LOOKS = [
-  {"id": "klar", "name": "Klar", "beschreibung": "Weiße Schrift, aktives Wort in deiner Akzentfarbe", "fontSize": 74, "wordsPerLine": 4, "highlight": true, "outline": 5, "bold": true},
-  {"id": "pop", "name": "Pop", "beschreibung": "Großbuchstaben, aktives Wort springt leicht", "fontSize": 86, "wordsPerLine": 3, "highlight": true, "pop": true, "uppercase": true, "outline": 7, "bold": true},
-  {"id": "wort", "name": "Wort für Wort", "beschreibung": "Immer nur ein Wort, groß in der Mitte", "fontSize": 110, "oneWord": true, "highlight": false, "uppercase": true, "outline": 8, "bold": true},
-  {"id": "box", "name": "Box", "beschreibung": "Text auf einer Farbfläche, ruhig und gut lesbar", "fontSize": 66, "wordsPerLine": 5, "highlight": true, "box": true, "boxPadding": 16, "bold": true},
-  {"id": "leise", "name": "Leise", "beschreibung": "Kleiner, ohne Hervorhebung – für ruhige Reels", "fontSize": 58, "wordsPerLine": 6, "highlight": false, "outline": 3, "bold": false, "shadow": 1},
-  {"id": "editorial", "name": "Editorial", "beschreibung": "Durchsichtige dunkle Box, elegante Wirkung", "fontSize": 62, "wordsPerLine": 5, "highlight": true, "box": true, "boxAlpha": 90, "boxPadding": 18, "bold": false},
+  { id: "klar", kat: "Klar", name: "Klar", beschreibung: "Aktives Wort in deiner Akzentfarbe", fontSize: 74, wordsPerLine: 4, highlight: true, outline: 5 },
+  { id: "box", kat: "Klar", name: "Box", beschreibung: "Text auf deiner Markenfarbe, gut lesbar", fontSize: 66, wordsPerLine: 5, highlight: true, box: true, boxPadding: 16 },
+  { id: "marker", kat: "Klar", name: "Marker", beschreibung: "Aktives Wort wird farbig hinterlegt", fontSize: 72, wordsPerLine: 4, highlight: true, wordBox: true, outline: 5 },
+  { id: "zweizeilig", kat: "Klar", name: "Erklärung", beschreibung: "Mehr Text pro Zeile, ideal für Tipps", fontSize: 56, wordsPerLine: 8, highlight: true, box: true, boxAlpha: 60, boxPadding: 14 },
+  { id: "leise", kat: "Ruhig", name: "Leise", beschreibung: "Klein, ohne Hervorhebung", fontSize: 58, wordsPerLine: 6, highlight: false, outline: 3, bold: false, shadow: 1 },
+  { id: "kursiv", kat: "Ruhig", name: "Kursiv", beschreibung: "Sanft und persönlich, schräg gestellt", fontSize: 64, wordsPerLine: 5, highlight: true, italic: true, bold: false, shadow: 2 },
+  { id: "editorial", kat: "Edel", name: "Editorial", beschreibung: "Durchsichtige Box, elegante Wirkung", fontSize: 62, wordsPerLine: 5, highlight: true, box: true, boxAlpha: 90, boxPadding: 18, bold: false },
+  { id: "magazin", kat: "Edel", name: "Magazin", beschreibung: "Großbuchstaben mit Abstand, wie ein Titel", fontSize: 54, wordsPerLine: 4, highlight: true, uppercase: true, spacing: 6, shadow: 2, bold: false },
+  { id: "hell", kat: "Edel", name: "Hell", beschreibung: "Helle Box mit dunkler Schrift", fontSize: 62, wordsPerLine: 5, highlight: false, box: true, invert: true, boxPadding: 16 },
+  { id: "notiz", kat: "Verspielt", name: "Notiz", beschreibung: "Kleinbuchstaben, locker wie eine Notiz", fontSize: 70, wordsPerLine: 4, highlight: true, lowercase: true, wordBox: true, box: true, invert: true, boxPadding: 14 },
+  { id: "bounce", kat: "Verspielt", name: "Hüpfen", beschreibung: "Aktives Wort springt und leuchtet", fontSize: 80, wordsPerLine: 3, highlight: true, pop: true, outline: 7 },
+  { id: "pop", kat: "Laut", name: "Pop", beschreibung: "Großbuchstaben, aktives Wort springt", fontSize: 86, wordsPerLine: 3, highlight: true, pop: true, uppercase: true, outline: 7 },
+  { id: "wort", kat: "Laut", name: "Wort für Wort", beschreibung: "Immer nur ein Wort, groß", fontSize: 110, oneWord: true, highlight: false, uppercase: true, outline: 8 },
+  { id: "riesig", kat: "Laut", name: "Laut & groß", beschreibung: "Zwei Wörter, riesig, mit Marker", fontSize: 104, wordsPerLine: 2, highlight: true, uppercase: true, wordBox: true, outline: 8 },
+  { id: "rasantbox", kat: "Laut", name: "Rasant", beschreibung: "Ein Wort pro Moment auf Farbfläche", fontSize: 100, oneWord: true, highlight: false, uppercase: true, box: true, boxPadding: 18 },
 ];
 
 const S = { settings: null, looks: LOOKS, fonts: [], project: null, segments: [], kept: [], clickMode: "cut",
@@ -203,7 +212,7 @@ async function openProject(id) {
   let p = await getProject(id);
   if (p.status === "transkript") {
     try {
-      p.words = await transcribe(p); p.status = "bereit"; await putProject(p);
+      p.words = applyDict(await transcribe(p)); p.status = "bereit"; await putProject(p);
     } catch (e) {
       show("prep"); $("prepTitle").textContent = "Das hat leider nicht geklappt"; $("prepMsg").textContent = e.message;
       $("prepBar").style.width = "0";
@@ -291,7 +300,7 @@ function renderWords() {
   const box = $("words"); box.innerHTML = ""; S.wordEls = [];
   S.project.words.forEach((w, i) => {
     const el = document.createElement("i");
-    el.className = "w" + (w.cut ? " cut" : "") + (w.auto ? " auto" : "");
+    el.className = "w" + (w.cut ? " cut" : "") + (w.auto ? " auto" : "") + (w.deleted ? " del" : "");
     el.textContent = w.t; el.dataset.i = i;
     if (w.auto) el.title = "Automatisch erkannt: " + w.auto;
     el.onclick = () => wordClick(i, el);
@@ -331,6 +340,75 @@ function resetCuts(auto) {
 
 // ------------------------------------------------------------ Vorschau
 
+// ------------------------------------------------------------ Wörterbuch
+const plain = (t) => norm(t).normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+function applyDict(words) {
+  const rules = (S.settings.dictionary || "").split("\n").map(l => l.trim()).filter(Boolean).map(l => {
+    const [a, b] = l.includes("=") ? l.split("=").map(x => x.trim()) : [l, l];
+    return { from: plain(a), to: b };
+  }).filter(r => r.from && r.to);
+  let n = 0;
+  for (const w of words) for (const r of rules) {
+    if (plain(w.t) === r.from) {
+      const trail = (w.t.match(/[.,!?;:]+$/) || [""])[0];
+      const nt = r.to + trail; if (nt !== w.t) { w.t = nt; n++; }
+    }
+  }
+  return Object.assign(words, { changed: n });
+}
+function dictNow() {
+  const r = applyDict(S.project.words); renderWords(); rebuildChunks(); S.segVersion++; save();
+  toast(r.changed ? `${r.changed} Wörter korrigiert.` : "Nichts zu korrigieren. Wörter trägst du in den Einstellungen ein.");
+}
+
+// ------------------------------------------------------------ Storyboard
+let boardMode = "text";
+function setBoard(m) {
+  boardMode = m;
+  document.querySelectorAll("#viewMode button").forEach(b => b.classList.toggle("active", b.dataset.v === m));
+  $("textView").classList.toggle("hidden", m !== "text"); $("board").classList.toggle("hidden", m !== "board");
+  if (m === "board") renderBoard();
+}
+let thumbJob = 0;
+function renderBoard() {
+  const box = $("board"); box.innerHTML = ""; const p = S.project; const job = ++thumbJob;
+  const cards = [];
+  S.chunks.forEach((ch) => {
+    const srcIdx = ch.map(w => w.i);
+    const card = document.createElement("div"); card.className = "sb";
+    const cv = document.createElement("canvas"); cv.width = 180; cv.height = 320; cv.title = "Antippen: Vorschau springt hierher";
+    cv.onclick = () => { $("video").currentTime = p.words[srcIdx[0]].s; };
+    const meta = document.createElement("div"); meta.className = "sb-meta"; meta.textContent = fmt(ch[0].s);
+    const ta = document.createElement("textarea"); ta.rows = 3; ta.value = ch.map(w => w.t).join(" ");
+    ta.onchange = () => editChunk(srcIdx, ta.value);
+    const cut = document.createElement("button"); cut.className = "ghost small"; cut.textContent = "✂ Stelle rausschneiden";
+    cut.onclick = () => { srcIdx.forEach(i => { p.words[i].cut = true; }); recompute(); renderWords(); save(); renderBoard(); toast("Stelle rausgeschnitten. Im Text-Modus holst du sie zurück."); };
+    card.append(cv, meta, ta, cut); box.appendChild(card);
+    cards.push({ cv, t: p.words[srcIdx[0]].s + 0.15 });
+  });
+  if (!cards.length) box.innerHTML = '<p class="hint">Keine Untertitel vorhanden.</p>';
+  drawThumbs(cards, job);
+}
+async function drawThumbs(cards, job) {
+  const v = document.createElement("video"); v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = S.srcUrl;
+  await new Promise(r => { v.onloadeddata = r; v.onerror = r; });
+  for (const c of cards) {
+    if (job !== thumbJob) break;
+    v.currentTime = c.t; await new Promise(r => { v.onseeked = r; setTimeout(r, 1500); });
+    const x = c.cv.getContext("2d"), vw = v.videoWidth, vh = v.videoHeight; if (!vw) continue;
+    const sc = Math.max(180 / vw, 320 / vh); x.drawImage(v, (180 - vw * sc) / 2, (320 - vh * sc) / 2, vw * sc, vh * sc);
+  }
+  v.removeAttribute("src"); v.load();
+}
+function editChunk(idxs, value) {
+  const ws = S.project.words, tokens = value.trim().split(/\s+/).filter(Boolean);
+  idxs.forEach((wi, k) => {
+    if (k < tokens.length) { ws[wi].t = tokens[k]; delete ws[wi].deleted; } else ws[wi].deleted = true;
+  });
+  if (tokens.length > idxs.length && idxs.length) ws[idxs[idxs.length - 1]].t += " " + tokens.slice(idxs.length).join(" ");
+  rebuildChunks(); S.segVersion++; renderWords(); save();
+}
+
 // ------------------------------------------------------------ Vorschau
 function curLook() { return S.looks.find(l => l.id === S.project.look) || S.looks[0]; }
 const ovc = () => $("ov").getContext("2d");
@@ -347,21 +425,33 @@ function tick() {
       const t = v.currentTime;
       if (!S.segments.find(([a, b]) => t >= a && t < b)) {
         const next = S.segments.find(([a]) => a > t);
-        if (next) v.currentTime = next[0]; else { v.pause(); v.currentTime = S.segments[0][0]; }
+        if (next) v.currentTime = next[0];
+        else {
+          v.pause(); v.currentTime = S.segments[0][0];
+          const en = p.end; if (en && (en.text || "").trim()) S.endUntil = performance.now() + (+en.duration || 2) * 1000;
+        }
       }
     }
     const o = srcToOut(v.currentTime);
     $("scrubFill").style.width = (S.outLen ? Math.min(100, o / S.outLen * 100) : 0) + "%";
     $("timeLbl").textContent = fmt(o) + " / " + fmt(S.outLen);
     $("playBtn").textContent = v.paused ? "▶" : "❚❚";
-    v.style.transform = `scale(${p.style.zoom || 1})`;
+    const segI = S.segments.findIndex(([a, b]) => v.currentTime >= a - 0.001 && v.currentTime < b);
+    v.style.transform = `scale(${zoomFor(segI, p.style)})`;
+    if (!v.paused) S.endUntil = 0;
     v.style.filter = `brightness(${1 + (+p.style.brightness || 0) * 1.6})`;
     // aktuelles Wort im Editor markieren
     let idx = -1; const ws = p.words, t = v.currentTime;
     for (let i = 0; i < ws.length; i++) { if (t >= ws[i].s - 0.02 && t < ws[i].e + 0.15) { idx = i; break; } }
     if (S.wordEls && S._now !== idx) { if (S._now >= 0 && S.wordEls[S._now]) S.wordEls[S._now].classList.remove("now"); if (idx >= 0 && S.wordEls[idx]) S.wordEls[idx].classList.add("now"); S._now = idx; }
-    const key = o.toFixed(2) + JSON.stringify(p.style) + p.look + JSON.stringify(p.hook) + S.segVersion;
-    if (key !== lastKey) { lastKey = key; drawOverlay(ovc(), o, S.chunks, curLook(), p.style, p.hook); }
+    const endOn = S.endUntil && performance.now() < S.endUntil;
+    const key = o.toFixed(2) + JSON.stringify(p.style) + p.look + JSON.stringify(p.hook) + S.segVersion + (endOn ? "E" + Math.round(performance.now() / 50) : "");
+    if (key !== lastKey) {
+      lastKey = key; const c = ovc();
+      if (endOn) { c.clearRect(0, 0, W, H); drawEndCard(c, p.end, p.style, 1 - (S.endUntil - performance.now()) / 1000 / (+p.end.duration || 2)); }
+      else drawOverlay(c, o, S.chunks, curLook(), p.style, p.hook);
+      if (S.safe) drawSafeZones(c);
+    }
   }
   requestAnimationFrame(tick);
 }
@@ -387,24 +477,44 @@ function fontOptions(sel, value, withEmpty) {
   sel.innerHTML = (withEmpty ? `<option value="">wie Untertitel</option>` : "") + S.fonts.map(f => `<option>${esc(f)}</option>`).join("");
   sel.value = value || (withEmpty ? "" : "Arial");
 }
+let lookKat = "Alle";
+function lookDemo(l, st) {
+  const big = document.createElement("canvas"); big.width = W; big.height = H;
+  const words = (l.oneWord ? ["Echt"] : ["So", "sieht", "es", "bei", "dir", "aus"].slice(0, Math.min(6, l.wordsPerLine || 4)))
+    .map((t, i) => ({ t, s: i * 0.5, e: i * 0.5 + 0.45 }));
+  const ch = chunkWords(words, l.oneWord ? 1 : (l.wordsPerLine || 4));
+  drawOverlay(big.getContext("2d"), l.oneWord ? 0.1 : 1.1, ch, l, { ...st, position: 50, sizeScale: 1, subtitles: true }, null);
+  const c = document.createElement("canvas"); c.width = 540; c.height = 200;
+  const x = c.getContext("2d"); const g = x.createLinearGradient(0, 0, 540, 200); g.addColorStop(0, "#8a8079"); g.addColorStop(1, "#3b3430");
+  x.fillStyle = g; x.fillRect(0, 0, 540, 200); x.drawImage(big, 0, 760, 1080, 400, 0, 0, 540, 200);
+  return c;
+}
 function fillLook() {
   const st = S.project.style, box = $("looks"); box.innerHTML = "";
-  for (const l of S.looks) {
+  const kats = ["Alle", ...new Set(S.looks.map(l => l.kat))];
+  $("lookKats").innerHTML = "";
+  for (const k of kats) { const b = document.createElement("button"); b.className = "chip" + (k === lookKat ? " active" : ""); b.textContent = k; b.onclick = () => { lookKat = k; fillLook(); }; $("lookKats").appendChild(b); }
+  for (const l of S.looks.filter(l => lookKat === "Alle" || l.kat === lookKat)) {
     const d = document.createElement("div"); d.className = "look" + (S.project.look === l.id ? " active" : "");
-    const demoTxt = l.uppercase ? "SO SIEHT" : "So sieht";
-    const word = `<span style="color:${l.highlight ? st.accentColor : st.textColor}">${l.uppercase ? "ES" : "es"}</span>`;
-    const inner = l.oneWord ? word : `${demoTxt} ${word} aus`;
-    const sty = l.box ? `background:${hexA(st.boxColor, l.boxAlpha ? 1 - l.boxAlpha / 255 : 1)};padding:3px 8px;border-radius:2px;` : `text-shadow:${shadowRing(1.5, "#000")};`;
-    d.innerHTML = `<div class="demo"><span style="font-family:'${st.font}',Arial;font-weight:${l.bold === false ? 400 : 800};font-size:${l.oneWord ? 22 : 15}px;color:${st.textColor};${sty}">${inner}</span></div><b>${l.name}</b><p>${l.beschreibung}</p>`;
+    const demo = document.createElement("div"); demo.className = "demo"; demo.appendChild(lookDemo(l, st));
+    d.appendChild(demo); d.insertAdjacentHTML("beforeend", `<b>${l.name}</b><p>${l.beschreibung}</p>`);
     d.onclick = () => { S.project.look = l.id; rebuildChunks(); S.segVersion++; fillLook(); save(); };
     box.appendChild(d);
   }
   fontOptions($("font"), st.font);
   for (const k of ["textColor", "accentColor", "boxColor", "position", "sizeScale", "zoom", "brightness"]) $(k).value = st[k] ?? { position: 68, sizeScale: 1, zoom: 1, brightness: 0 }[k];
   $("subOn").checked = st.subtitles !== false;
+  $("jumpZoom").value = st.jumpZoom || "aus";
+  $("safeOn").checked = !!S.safe;
 }
 function bindLook() {
   const st = () => S.project.style;
+  $("jumpZoom").onchange = (e) => { st().jumpZoom = e.target.value; save(); };
+  $("safeOn").onchange = (e) => { S.safe = e.target.checked; S.segVersion++; };
+  $("endText").oninput = (e) => { endOf().text = e.target.value; save(); };
+  $("endSub").oninput = (e) => { endOf().sub = e.target.value; save(); };
+  $("endDur").onchange = (e) => { endOf().duration = +e.target.value; save(); };
+  $("endPreview").onclick = () => { S.endUntil = performance.now() + (+endOf().duration || 2) * 1000; $("video").pause(); };
   for (const k of ["textColor", "accentColor", "boxColor", "font"]) $(k).oninput = (e) => { st()[k] = e.target.value; fillLook(); save(); };
   for (const k of ["position", "sizeScale", "zoom", "brightness"]) $(k).oninput = (e) => { st()[k] = +e.target.value; save(); };
   $("subOn").onchange = (e) => { st().subtitles = e.target.checked; save(); };
@@ -417,8 +527,10 @@ function bindLook() {
   $("hookFont").onchange = (e) => { st().hookFont = e.target.value; save(); };
   $("caption").oninput = (e) => { S.project.caption = e.target.value; save(); };
 }
+function endOf() { if (!S.project.end) S.project.end = { text: "", sub: "", duration: 2 }; return S.project.end; }
 function fillHook() {
   const h = S.project.hook, st = S.project.style;
+  const en = endOf(); $("endText").value = en.text || ""; $("endSub").value = en.sub || ""; $("endDur").value = String(en.duration || 2);
   $("hookText").value = h.text || ""; $("hookDur").value = String(h.duration ?? 3); $("hookPos").value = h.position ?? 14;
   $("hookUpper").checked = !!h.uppercase; $("hookBg").value = st.hookBg; $("hookTextColor").value = st.hookText;
   fontOptions($("hookFont"), st.hookFont, true);
@@ -499,7 +611,7 @@ async function render() {
     await document.fonts.load(`800 60px "${S.project.style.font}"`).catch(() => {});
     const p = S.project;
     const blob = await renderReel({
-      blob: await getBlob(p.id + ":src"), segments: S.segments, words: p.words, look: curLook(), style: p.style, hook: p.hook,
+      blob: await getBlob(p.id + ":src"), segments: S.segments, words: p.words, look: curLook(), style: p.style, hook: p.hook, end: p.end,
       audioCtx, onProgress: (x) => { $("renderBar").style.width = Math.round(x * 100) + "%"; },
     });
     await putBlob(p.id + ":reel", blob);
@@ -537,7 +649,7 @@ async function cover() {
 }
 
 // ------------------------------------------------------------ Einstellungen
-const SKEYS = ["appName", "brand", "textColor", "accentColor", "boxColor", "hookBg", "hookText", "font", "whisperModel", "captionExamples"];
+const SKEYS = ["dictionary", "appName", "brand", "textColor", "accentColor", "boxColor", "hookBg", "hookText", "font", "whisperModel", "captionExamples"];
 function openSettings() {
   fontOptions($("s_font"), S.settings.font);
   for (const k of SKEYS) if (k !== "font") $("s_" + k).value = S.settings[k] || "";
@@ -558,7 +670,7 @@ async function saveSettings() {
 
 // ------------------------------------------------------------ Los geht's
 async function _debugWords(id, words) { const p = await getProject(id); p.words = words; p.status = "bereit"; await putProject(p); openProject(id); }
-window.App = { retry, _debugWords, home, openSettings, closeSettings, saveSettings, togglePlay, resetCuts, kiHooks, kiCaption, copyCaption, render, cover, rename, shareReel };
+window.App = { dictNow, setBoard, retry, _debugWords, home, openSettings, closeSettings, saveSettings, togglePlay, resetCuts, kiHooks, kiCaption, copyCaption, render, cover, rename, shareReel };
 (async function init() {
   try { await loadSettings(); } catch (e) { toast("Der Speicher im Browser ist nicht verfügbar (privates Surfen?)."); return; }
   setupUpload(); setupScrub(); bindLook();

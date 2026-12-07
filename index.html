@@ -102,6 +102,15 @@
       <section class="tab" id="tab-schnitt">
         <div class="row wrap" id="cutModesSmall"></div>
         <div class="tool-row">
+          <span class="lbl">Ansicht:</span>
+          <div class="seg" id="viewMode">
+            <button data-v="text" class="active" onclick="App.setBoard('text')">Text</button>
+            <button data-v="board" onclick="App.setBoard('board')">Storyboard</button>
+          </div>
+        </div>
+        <div id="board" class="board hidden"></div>
+        <div id="textView">
+        <div class="tool-row">
           <span class="lbl">Klick auf ein Wort:</span>
           <div class="seg" id="clickMode">
             <button data-m="cut" class="active">✂ raus / rein</button>
@@ -118,12 +127,15 @@
         <div class="row">
           <button class="ghost" onclick="App.resetCuts(true)">Automatik neu anwenden</button>
           <button class="ghost" onclick="App.resetCuts(false)">Alles wieder rein</button>
+          <button class="ghost" onclick="App.dictNow()">Wörterbuch anwenden</button>
+        </div>
         </div>
       </section>
 
       <!-- Look -->
       <section class="tab hidden" id="tab-look">
         <h3>Untertitel-Stil</h3>
+        <div class="row wrap" id="lookKats"></div>
         <div class="looks" id="looks"></div>
         <label class="check"><input type="checkbox" id="subOn"> Untertitel anzeigen</label>
         <div class="grid2">
@@ -138,6 +150,9 @@
         <div class="grid2">
           <label>Zoom <input type="range" id="zoom" min="1" max="1.4" step="0.02"></label>
           <label>Helligkeit <input type="range" id="brightness" min="-0.15" max="0.2" step="0.01"></label>
+          <label>Zoom-Sprünge bei jedem Schnitt
+            <select id="jumpZoom"><option value="aus">aus</option><option value="sanft">sanft</option><option value="stark">stark</option></select></label>
+          <label class="check"><input type="checkbox" id="safeOn"> Sicherheitszonen zeigen (nur Vorschau)</label>
         </div>
         <p class="hint">Tipp: Deine Markenfarben und Schriften stellst du einmal unter „Einstellungen“ ein, dann sind sie bei jedem neuen Reel schon da.</p>
       </section>
@@ -162,6 +177,15 @@
           <button onclick="App.kiHooks()" id="btnHooks">✨ Hook-Ideen von Claude</button>
         </div>
         <div id="hookIdeas" class="ideas"></div>
+
+        <h3>Endtafel (Schlusskarte)</h3>
+        <textarea id="endText" rows="2" placeholder="z. B. Folge mir für mehr ehrliche Tipps"></textarea>
+        <div class="grid2">
+          <label>Zweite Zeile (z. B. dein Name) <input id="endSub" placeholder="@deinname"></label>
+          <label>Wie lange
+            <select id="endDur"><option value="1.5">1,5 Sekunden</option><option value="2">2 Sekunden</option><option value="3">3 Sekunden</option></select></label>
+        </div>
+        <div class="row"><button class="ghost" id="endPreview">Endtafel ansehen</button></div>
 
         <h3>Caption (Text unter dem Post)</h3>
         <textarea id="caption" rows="8" placeholder="Hier steht deine Caption. Du kannst sie selbst schreiben oder Claude fragen."></textarea>
@@ -218,6 +242,9 @@
     </div>
     <label>Eigene Schrift hinzufügen (.ttf, .otf oder .woff2) <input type="file" id="s_fontFile" accept=".ttf,.otf,.woff,.woff2,font/*"></label>
     <p class="hint" id="s_fontList"></p>
+    <h3>Wörterbuch</h3>
+    <label>Wörter, die immer richtig geschrieben werden sollen. Ein Wort pro Zeile, oder „falsch = richtig“.
+      <textarea id="s_dictionary" rows="3" placeholder="Oséa&#10;Osea Studios = Oséa Studios"></textarea></label>
     <h3>Claude (optional, für Hooks &amp; Captions)</h3>
     <label>API-Schlüssel <input id="s_apiKey" type="password" placeholder="sk-ant-…  (leer lassen = nicht ändern)" autocomplete="off"></label>
     <p class="hint" id="s_keyState"></p>
