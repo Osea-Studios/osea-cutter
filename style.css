@@ -24,7 +24,7 @@ h3 { font-size: 15px; margin: 22px 0 10px; text-transform: uppercase; letter-spa
 .top { display: flex; justify-content: space-between; align-items: center; padding: 14px 28px; background: var(--card); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
 .logo { font-weight: 800; font-size: 19px; cursor: pointer; display: flex; align-items: center; gap: 10px; }
 .logo { letter-spacing: .04em; }
-.logo::before { content: "✂"; width: 30px; height: 30px; border-radius: 50%; background: var(--ink); color: var(--bg); display: inline-flex; align-items: center; justify-content: center; font-size: 15px; }
+.logo img { width: 44px; height: 44px; display: block; }
 nav { display: flex; gap: 8px; }
 
 button, .btn { font: inherit; border: 1px solid var(--ink); background: var(--ink); color: #fff; border-radius: 999px; padding: 9px 18px; cursor: pointer; font-size: 14px; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
