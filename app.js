@@ -7,6 +7,9 @@ import { FILTERS, filterCss, tintColor, analyzeLight, drawItems, syncItemVideos,
          SFX, MUSIC, makeSfx, makeMusic, wavBlob, speakingAt } from "./media.js";
 
 const $ = (id) => document.getElementById(id);
+// Vorschau mit zwei Videos im Wechsel: Das zweite springt schon vorher zum nächsten Stück, so gibt es an Schnitten keine Ruckler.
+const vid = () => S.vids[S.vi], other = () => S.vids[1 - S.vi];
+function pauseAll() { S.vids.forEach(x => x.pause()); }
 const IS_IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 // Merken, bei welchem Schritt wir sind. Stürzt Safari ab, sehen wir beim nächsten Start, wo es war.
 const step = (name, info) => { try { if (name) localStorage.setItem("osea-step", JSON.stringify({ name, info, at: Date.now() })); else localStorage.removeItem("osea-step"); } catch {} };
@@ -45,6 +48,7 @@ const LOOKS = [
 ];
 
 const S = { settings: null, looks: LOOKS, fonts: [], project: null, segments: [], kept: [], clickMode: "cut",
+            vids: [], vi: 0, prepFor: -1, vstyle: "", neutral: (st) => !(+st.brightness) && (st.contrast ?? 1) == 1 && (st.saturation ?? 1) == 1 && !(+st.sepia),
             cutMode: "natuerlich", saveTimer: null, srcUrl: null, resultUrl: null, chunks: null,
             media: new Map(), mediaDispose: [], mediaVer: 0, sel: null, boxes: [], pa: null };
 
@@ -138,7 +142,7 @@ function renderModes(el, small) {
 }
 
 async function home() {
-  $("video").pause(); show("home"); markSide("home"); renderModes($("modes"), false);
+  pauseAll(); show("home"); markSide("home"); renderModes($("modes"), false);
   const list = (await allProjects()).sort((a, b) => b.created - a.created);
   const tpl = await kvGet("template"), tb = $("tplBanner");
   tb.classList.toggle("hidden", !tpl);
@@ -281,7 +285,8 @@ async function openProject(id) {
   $("projName").value = p.name;
   if (S.srcUrl) URL.revokeObjectURL(S.srcUrl);
   S.srcUrl = URL.createObjectURL(await getBlob(srcKey(p)));
-  $("video").src = S.srcUrl;
+  S.vids.forEach((x, k) => { x.pause(); x.src = S.srcUrl; x.classList.toggle("on", k === 0); });
+  S.vi = 0; S.prepFor = -1; S.vstyle = "";
   renderModes($("cutModesSmall"), true);
   fillLook(); fillHook(); recompute(); renderWords(); showTab("schnitt");
   await loadPreviewMedia(); fillExtras(); fillCover(); fillSeries(); fillVariants();
@@ -381,7 +386,7 @@ function renderPauses() {
 function wordClick(i, el) {
   const w = S.project.words[i];
   if (S.clickMode === "cut") { w.cut = !w.cut; if (!w.cut) delete w.auto; el.classList.toggle("auto", !!w.auto); recompute(); save(); }
-  else if (S.clickMode === "play") { const v = $("video"); v.currentTime = Math.max(0, w.s - 0.05); v.play(); }
+  else if (S.clickMode === "play") { const v = vid(); v.currentTime = Math.max(0, w.s - 0.05); v.play(); }
   else if (S.clickMode === "edit") {
     el.contentEditable = "true"; el.focus();
     document.getSelection().selectAllChildren(el);
@@ -434,7 +439,7 @@ function renderBoard() {
     const srcIdx = ch.map(w => w.i);
     const card = document.createElement("div"); card.className = "sb";
     const cv = document.createElement("canvas"); cv.width = 180; cv.height = 320; cv.title = "Antippen: Vorschau springt hierher";
-    cv.onclick = () => { $("video").currentTime = p.words[srcIdx[0]].s; };
+    cv.onclick = () => { vid().currentTime = p.words[srcIdx[0]].s; };
     const meta = document.createElement("div"); meta.className = "sb-meta"; meta.textContent = fmt(ch[0].s);
     const ta = document.createElement("textarea"); ta.rows = 3; ta.value = ch.map(w => w.t).join(" ");
     ta.onchange = () => editChunk(srcIdx, ta.value);
@@ -476,27 +481,42 @@ function rebuildChunks() {
 }
 let lastKey = "";
 function tick() {
-  const v = $("video"), p = S.project;
+  let v = vid(); const p = S.project;
   if (p && !$("view-edit").classList.contains("hidden")) {
     if (!v.paused && S.segments.length) {
-      const t = v.currentTime;
-      if (!S.segments.find(([a, b]) => t >= a && t < b)) {
-        const next = S.segments.find(([a]) => a > t);
-        if (next) v.currentTime = next[0];
-        else {
-          v.pause(); v.currentTime = S.segments[0][0];
-          const en = p.end; if (en && (en.text || "").trim()) S.endUntil = performance.now() + (+en.duration || 2) * 1000;
-        }
+      const t = v.currentTime, segs = S.segments;
+      const i = segs.findIndex(([a, b]) => t >= a - 0.08 && t < b);
+      const endReel = () => {
+        pauseAll(); v.currentTime = segs[0][0]; S.prepFor = -1;
+        const en = p.end; if (en && (en.text || "").trim()) S.endUntil = performance.now() + (+en.duration || 2) * 1000;
+      };
+      if (i < 0) { const nx = segs.find(([a]) => a > t); if (nx) v.currentTime = nx[0]; else endReel(); }
+      else {
+        const b = segs[i][1], next = segs[i + 1], o2 = other();
+        if (next && next[0] - b > 0.04) {
+          if (S.prepFor !== i + 1) { S.prepFor = i + 1; o2.pause(); o2.currentTime = next[0]; }
+          if (t >= b - 0.03) {
+            if (!o2.seeking && o2.readyState >= 2 && Math.abs(o2.currentTime - next[0]) < 0.1) {
+              o2.play().catch(() => {}); o2.classList.add("on"); v.classList.remove("on"); v.pause(); S.vi = 1 - S.vi; S.swaps = (S.swaps || 0) + 1;
+            } else { v.currentTime = next[0]; S.jumps = (S.jumps || 0) + 1; } // Notlösung: im selben Video springen
+            S.prepFor = -1;
+          }
+        } else if (!next && t >= b - 0.02) endReel();
       }
     }
+    v = vid();
     const o = srcToOut(v.currentTime);
     $("scrubFill").style.width = (S.outLen ? Math.min(100, o / S.outLen * 100) : 0) + "%";
     $("timeLbl").textContent = fmt(o) + " / " + fmt(S.outLen);
     $("playBtn").textContent = v.paused ? "▶" : "❚❚";
     const segI = S.segments.findIndex(([a, b]) => v.currentTime >= a - 0.001 && v.currentTime < b);
-    v.style.transform = `scale(${zoomFor(segI, p.style)})`;
+    const vs = `scale(${zoomFor(segI, p.style)})|` + (S.neutral(p.style) ? "none" : filterCss(p.style));
+    if (vs !== S.vstyle) { // nur ändern, wenn sich etwas geändert hat (spart auf dem iPad viel Rechenzeit)
+      S.vstyle = vs; const [tf, fl] = vs.split("|");
+      S.vids.forEach(x => { x.style.transform = tf; x.style.filter = fl; });
+      const tint = tintColor(p.style); $("tint").style.background = tint || "transparent"; $("tint").classList.toggle("on", !!tint);
+    }
     if (!v.paused) S.endUntil = 0;
-    v.style.filter = filterCss(p.style); $("tint").style.background = tintColor(p.style) || "transparent";
     const playing = !v.paused;
     syncItemVideos(o, playing, p.items, S.media);
     previewAudio(o, playing);
@@ -527,13 +547,16 @@ function shadowRing(r, c) { const s = []; for (let a = 0; a < 16; a++) { const x
 function hexA(hex, a) { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; }
 function esc(s) { return s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
 function togglePlay() {
-  const v = $("video"); ensurePreviewAudio();
-  if (v.paused) { if (!S.segments.find(([a, b]) => v.currentTime >= a && v.currentTime < b)) v.currentTime = outToSrc(srcToOut(v.currentTime)); v.play(); }
-  else v.pause();
+  const v = vid(); ensurePreviewAudio();
+  if (v.paused) {
+    if (!S.unlocked) { S.unlocked = true; const o = other(); const pr = o.play(); o.pause(); pr && pr.catch(() => {}); } // zweites Video fürs iPad freischalten
+    if (!S.segments.find(([a, b]) => v.currentTime >= a && v.currentTime < b)) v.currentTime = outToSrc(srcToOut(v.currentTime));
+    S.prepFor = -1; v.play();
+  } else pauseAll();
 }
 function setupScrub() {
   const sc = $("scrub");
-  const go = (e) => { const r = sc.getBoundingClientRect(); const f = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)); $("video").currentTime = outToSrc(f * S.outLen) + 0.001; };
+  const go = (e) => { const r = sc.getBoundingClientRect(); const f = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)); vid().currentTime = outToSrc(f * S.outLen) + 0.001; };
   sc.onpointerdown = (e) => { go(e); sc.setPointerCapture(e.pointerId); sc.onpointermove = (ev) => go(ev); };
   sc.onpointerup = sc.onpointercancel = () => { sc.onpointermove = null; };
   document.addEventListener("keydown", (e) => { if (e.code === "Space" && S.project && !$("view-edit").classList.contains("hidden") && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && !e.target.isContentEditable) { e.preventDefault(); togglePlay(); } });
@@ -588,7 +611,7 @@ function bindLook() {
   $("endText").oninput = (e) => { endOf().text = e.target.value; save(); };
   $("endSub").oninput = (e) => { endOf().sub = e.target.value; save(); };
   $("endDur").onchange = (e) => { endOf().duration = +e.target.value; save(); };
-  $("endPreview").onclick = () => { S.endUntil = performance.now() + (+endOf().duration || 2) * 1000; $("video").pause(); };
+  $("endPreview").onclick = () => { S.endUntil = performance.now() + (+endOf().duration || 2) * 1000; pauseAll(); };
   for (const k of ["textColor", "accentColor", "boxColor", "font"]) $(k).oninput = (e) => { st()[k] = e.target.value; fillLook(); save(); };
   for (const k of ["position", "sizeScale", "zoom", "brightness", "contrast", "saturation", "warmth"]) $(k).oninput = (e) => { st()[k] = +e.target.value; save(); };
   $("subOn").onchange = (e) => { st().subtitles = e.target.checked; save(); };
@@ -615,6 +638,7 @@ function fillHook() {
 function showTab(name) {
   $("ov").classList.toggle("drag", name === "extras");
   if (name === "export") drawCoverSoon();
+  else if (S.cvV) { S.cvV.removeAttribute("src"); S.cvV.load(); S.cvV = null; } // Speicher freigeben
   document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
   document.querySelectorAll(".tab").forEach(t => t.classList.toggle("hidden", t.id !== "tab-" + name));
 }
@@ -757,7 +781,7 @@ function previewAudio(o, playing) {
 // ------------------------------------------------------------ Teil 2: Extras-Tab
 const EMOJIS = ["😍","😂","🥹","😮","🤯","🤔","🙈","😅","🔥","✨","💡","💯","❤️","🫶","🙌","💪","👀","👇","👉","👆","✅","❌","⚠️","📌","⭐️","🎉","🌸","🧠","💬","📣","⏰","💸","☕️","🌿","💄","📈"];
 const QUICK = ["TIPP", "NEU", "Speichern!", "Teilen ↗", "👇 Link in Bio", "Fehler!", "Wusstest du?"];
-const nowOut = () => srcToOut($("video").currentTime);
+const nowOut = () => srcToOut(vid().currentTime);
 const uid = () => Math.random().toString(36).slice(2, 9);
 async function loadPreviewMedia() {
   const p = S.project, lib = await libList();
@@ -875,7 +899,7 @@ function renderItemList() {
     const size = d.querySelector('[data-a=size]'); size.value = it.size || 0.2; size.oninput = (e) => { it.size = +e.target.value; save(); };
     d.querySelector('[data-a=here]').onclick = (e) => { e.stopPropagation(); it.start = +nowOut().toFixed(2); renderItemList(); save(); };
     d.querySelector('[data-a=del]').onclick = (e) => { e.stopPropagation(); S.project.items = S.project.items.filter(x => x !== it); if (S.sel === it.uid) S.sel = null; renderItemList(); save(); };
-    d.onclick = (e) => { if (e.target.closest("select,input,button")) return; S.sel = it.uid; $("video").currentTime = outToSrc(it.start + 0.05); renderItemList(); };
+    d.onclick = (e) => { if (e.target.closest("select,input,button")) return; S.sel = it.uid; vid().currentTime = outToSrc(it.start + 0.05); renderItemList(); };
     box.appendChild(d);
   }
 }
@@ -1111,7 +1135,7 @@ async function render() {
   const b = $("btnRender"); b.disabled = true; $("renderBarWrap").classList.remove("hidden"); $("result").classList.add("hidden");
   $("renderMsg").textContent = "Reel wird erstellt … bitte Seite offen und Bildschirm an lassen." +
     (S.outLen > 180 ? ` Dein Video ist ${fmt(S.outLen)} lang, das Erstellen dauert genauso lange. Hinweis: Instagram-Reels dürfen höchstens 3 Minuten lang sein.` : "");
-  $("video").pause();
+  pauseAll();
   let wake = null; try { wake = await navigator.wakeLock?.request("screen"); } catch {}
   try {
     await saveNow();
@@ -1164,7 +1188,7 @@ async function renderVariants() {
   if (!window.MediaRecorder || !pickMime()) { toast("Dieser Browser kann leider keine Videos aufnehmen. Bitte nimm Safari auf dem iPad.", 7000); return; }
   const vs = variantsOf(); if (!vs.length) { toast("Leg zuerst mindestens eine Variante an."); return; }
   const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-  const b = $("varRender"); b.disabled = true; $("video").pause();
+  const b = $("varRender"); b.disabled = true; pauseAll();
   let wake = null; try { wake = await navigator.wakeLock?.request("screen"); } catch {}
   try {
     await saveNow();
@@ -1240,8 +1264,8 @@ async function goSide(go) {
   closeSide();
   if (go === "new") { $("file").click(); home(); markSide("home"); return; }
   if (go === "home") { home(); markSide(go); return; }
-  if (go === "carousel") { $("video").pause(); window.App.openCarousels(); markSide(go); return; }
-  if (go === "plan") { $("video").pause(); openPlanner(); markSide(go); return; }
+  if (go === "carousel") { pauseAll(); window.App.openCarousels(); markSide(go); return; }
+  if (go === "plan") { pauseAll(); openPlanner(); markSide(go); return; }
   if (go === "settings") { openSettings(); return; }
   // Funktionen im Reel: falls keins offen ist, das zuletzt bearbeitete öffnen
   if (!S.project || $("view-edit").classList.contains("hidden")) {
@@ -1260,8 +1284,8 @@ async function goSide(go) {
 
 // ------------------------------------------------------------ Los geht's
 async function _debugWords(id, words) { const p = await getProject(id); p.words = words; p.status = "bereit"; await putProject(p); openProject(id); }
-window.App = { planThisReel: async () => { await saveNow(); $("video").pause(); openPlanner({ title: S.project.name, kind: "Reel", ref: S.project.id, status: S.project.rendered ? "Fertig" : "In Arbeit", note: S.project.caption || "" }); },
-  reelToCarousel: async () => { try { $("video").pause(); await carouselFromReel(S.project.name, transcriptText()); } catch (e) { toast(e.message, 7000); } }, addVariant, variantsFromIdeas, renderVariants, autoLight, copyStyleFrom, whooshCuts, addTextSticker, gifSearch, saveCover, newVersion, nextPart, dictNow, setBoard, retry, _debugWords, home, openSettings, closeSettings, saveSettings, togglePlay, resetCuts, kiHooks, kiCaption, copyCaption, render, cover, rename, shareReel };
+window.App = { _stats: () => ({ swaps: S.swaps || 0, jumps: S.jumps || 0, segs: S.segments.length }), planThisReel: async () => { await saveNow(); pauseAll(); openPlanner({ title: S.project.name, kind: "Reel", ref: S.project.id, status: S.project.rendered ? "Fertig" : "In Arbeit", note: S.project.caption || "" }); },
+  reelToCarousel: async () => { try { pauseAll(); await carouselFromReel(S.project.name, transcriptText()); } catch (e) { toast(e.message, 7000); } }, addVariant, variantsFromIdeas, renderVariants, autoLight, copyStyleFrom, whooshCuts, addTextSticker, gifSearch, saveCover, newVersion, nextPart, dictNow, setBoard, retry, _debugWords, home, openSettings, closeSettings, saveSettings, togglePlay, resetCuts, kiHooks, kiCaption, copyCaption, render, cover, rename, shareReel };
 (async function init() {
   try { await loadSettings(); } catch (e) { toast("Der Speicher im Browser ist nicht verfügbar (privates Surfen?)."); return; }
   try {
@@ -1278,6 +1302,7 @@ window.App = { planThisReel: async () => { await saveNow(); $("video").pause(); 
   $("burger").onclick = () => document.body.classList.toggle("side-open");
   $("sideBack").onclick = closeSide;
   document.querySelectorAll("#tabs button").forEach(b => b.addEventListener("click", () => markSide(b.dataset.tab === "schnitt" ? "schnitt" : "")));
+  S.vids = [$("video"), $("video2")];
   setupUpload(); setupScrub(); bindLook(); bindExtras(); bindCover();
   initStudio({ kvGet, kvPut, putBlob, getBlob, delBlob: (k) => tx("blobs", "readwrite", s => s.delete(k)), toast, show, ask,
     settings: () => S.settings, fonts: () => S.fonts, openProject });

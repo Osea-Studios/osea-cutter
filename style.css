@@ -67,8 +67,9 @@ button.round { width: 44px; height: 44px; padding: 0; justify-content: center; f
 .editor { display: grid; grid-template-columns: minmax(260px, 360px) minmax(0, 1fr); gap: 28px; align-items: start; }
 .left { position: sticky; top: 86px; }
 .phone { position: relative; width: 100%; aspect-ratio: 9/16; background: #000; border-radius: 26px; overflow: hidden; box-shadow: 0 18px 50px rgba(30, 20, 60, .18); container-type: size; }
-.phone video { width: 100%; height: 100%; object-fit: cover; transform-origin: center; }
-.phone canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.phone video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform-origin: center; opacity: 0; }
+.phone video.on { opacity: 1; z-index: 1; }
+.phone canvas { z-index: 3; position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .ov-sub, .ov-hook { position: absolute; left: 8%; right: 8%; text-align: center; transform: translateY(-50%); pointer-events: none; line-height: 1.18; word-wrap: break-word; }
 .ov-sub span { -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .ov-hook { transform: none; }
@@ -170,7 +171,8 @@ button.small { padding: 6px 10px; font-size: 12px; min-height: 34px; justify-con
 #lookKats { margin: 0 0 10px; }
 
 /* ---------- Teil 2 */
-.tint { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: soft-light; }
+.tint { position: absolute; inset: 0; pointer-events: none; z-index: 2; display: none; }
+.tint.on { display: block; mix-blend-mode: soft-light; }
 .phone canvas.drag { pointer-events: auto; touch-action: none; }
 .filebtn { display: inline-flex; align-items: center; justify-content: center; cursor: pointer; align-self: end; }
 .itemlist { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
