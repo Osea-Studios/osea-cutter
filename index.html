@@ -36,6 +36,7 @@
   <div class="sg">Start</div>
   <button data-go="new"><i>＋</i>Neues Reel</button>
   <button data-go="home"><i>▣</i>Meine Reels</button>
+  <button data-go="text"><i>T</i>Text-Reel (ohne Sprechen)</button>
   <div class="sg">Schneiden</div>
   <button data-go="schnitt"><i>✂</i>Schnitt &amp; Text</button>
   <button data-go="schnitt:board"><i>▦</i>Storyboard</button>
@@ -87,6 +88,12 @@
       </div>
     </label>
     <div class="upload-bar hidden" id="uploadBar"><div></div><span>Video wird hochgeladen …</span></div>
+  </section>
+
+  <section class="card">
+    <h2>Kein Talking-Head-Video?</h2>
+    <p class="sub">Mach ein Text-Reel: Hintergrund-Video oder Bilder, Texte nacheinander, Musik.</p>
+    <div class="row"><button class="primary" onclick="App.openTextReels()">Text-Reel erstellen</button></div>
   </section>
 
   <section class="card">
@@ -258,8 +265,10 @@
           <label>Schrift <select id="hookFont"></select></label>
           <label class="check"><input type="checkbox" id="hookUpper"> GROSSBUCHSTABEN</label>
         </div>
-        <div class="row">
-          <button onclick="App.kiHooks()" id="btnHooks">✨ Hook-Ideen von Claude</button>
+        <label>Worum geht's? (1 bis 3 Wörter, für die Vorlagen) <input id="hookTopic" placeholder="z. B. Selbstwert"></label>
+        <div class="row wrap">
+          <button onclick="App.kiHooks()" id="btnHooks">✨ Hook-Ideen</button>
+          <button class="ghost" onclick="App.freeHooks()">Neue Vorlagen mischen</button>
         </div>
         <div id="hookIdeas" class="ideas"></div>
 
@@ -275,7 +284,7 @@
         <h3 id="sec-caption">Caption (Text unter dem Post)</h3>
         <textarea id="caption" rows="8" placeholder="Hier steht deine Caption. Du kannst sie selbst schreiben oder Claude fragen."></textarea>
         <div class="row">
-          <button onclick="App.kiCaption()" id="btnCaption">✨ Caption von Claude schreiben lassen</button>
+          <button onclick="App.kiCaption()" id="btnCaption">✨ Caption-Vorschlag</button>
           <button class="ghost" onclick="App.copyCaption()">Kopieren</button>
         </div>
         <p class="hint" id="kiHint"></p>
@@ -352,6 +361,67 @@
   </div>
 </main>
 
+<!-- Text-Reel -->
+<main id="view-text" class="view hidden">
+  <div id="trHome">
+    <section class="hero"><h1>Text-Reel</h1><p class="sub">Kein Sprechen nötig: Hintergrund-Video, Bilder oder deine Farbe, dazu Texte nacheinander und Musik.</p></section>
+    <section class="card"><div class="row"><button class="primary" onclick="App.newTextReel()">＋ Neues Text-Reel</button></div></section>
+    <section class="card"><h2>Meine Text-Reels</h2><div id="trList" class="projects"></div></section>
+  </div>
+  <div id="trEditor" class="hidden">
+    <div class="editor">
+      <div class="left">
+        <canvas id="trCanvas" class="phone" width="1080" height="1920" style="display:block"></canvas>
+        <div class="controls"><button class="round" id="trPlay" onclick="App.trPlay()">▶</button><span id="trTime" class="mono"></span></div>
+      </div>
+      <div class="right">
+        <input class="title-input" id="trName">
+        <h3>Texte (erscheinen nacheinander)</h3>
+        <label>Worum geht's? (für Vorlagen und Hooks) <input id="trTopic" placeholder="z. B. Selbstwert"></label>
+        <div class="row wrap" id="trTpl"></div>
+        <div class="row"><button class="ghost" onclick="App.trHook()">Hook-Ideen für den ersten Text</button></div>
+        <div id="trHooks" class="ideas"></div>
+        <div id="trTexts" class="itemlist"></div>
+        <div class="row"><button class="ghost" onclick="App.trAddText()">＋ Text</button></div>
+        <h3>Hintergrund</h3>
+        <label class="btn ghost filebtn">＋ Videos oder Bilder wählen <input type="file" id="trBgFile" accept="video/*,image/*" multiple hidden></label>
+        <div id="trBgList" class="lib"></div>
+        <div class="grid2">
+          <label>Wechsel <select id="trBgMode"><option value="pro">bei jedem Text ein neuer Hintergrund</option><option value="ganz">Hintergründe laufen durch</option></select></label>
+          <label>Abdunkeln (Text besser lesbar) <input type="range" id="trDim" min="0" max="0.6" step="0.02"></label>
+          <label>Farbe, wenn kein Bild <input type="color" id="trBgColor"></label>
+        </div>
+        <h3>Text-Look</h3>
+        <div class="row wrap" id="trLooks"></div>
+        <div class="grid2">
+          <label>Schrift <select id="trFont"></select></label>
+          <label>Größe <input type="range" id="trSize" min="0.6" max="1.5" step="0.05"></label>
+          <label>Textfarbe <input type="color" id="trFg"></label>
+          <label>Box-Farbe <input type="color" id="trBox"></label>
+          <label>Höhe im Bild <input type="range" id="trPos" min="20" max="80" step="1"></label>
+          <label>Dein Name unten <input id="trHandle" placeholder="@deinname"></label>
+        </div>
+        <h3>Musik</h3>
+        <div class="grid2">
+          <label>Song <select id="trMusic"></select></label>
+          <label>Lautstärke <input type="range" id="trMusicVol" min="0" max="1" step="0.02"></label>
+        </div>
+        <h3>Fertig</h3>
+        <div class="row wrap">
+          <button class="primary" id="trRender" onclick="App.trRender()">Text-Reel erstellen</button>
+          <button class="ghost" onclick="App.trPlan()">In Planer eintragen</button>
+          <button class="ghost" onclick="App.openTextReels()">Zur Übersicht</button>
+        </div>
+        <p class="sub" id="trMsg"></p>
+        <div id="trResult" class="hidden">
+          <video id="trResultVideo" controls playsinline class="result-video"></video>
+          <div class="row"><button class="primary" onclick="App.trShare()">In Fotos sichern / teilen</button></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+
 <!-- Karussell-Studio -->
 <main id="view-carousel" class="view hidden">
   <div id="carHome">
@@ -417,7 +487,7 @@
       <button class="round" id="planPrev">‹</button><h2 id="planMonth" style="margin:0"></h2><button class="round" id="planNext">›</button>
     </div>
     <div class="cal" id="planGrid"></div>
-    <p class="hint">Tippe auf einen Tag, um einen Post zu planen.</p>
+    <p class="hint">Tippe auf einen Tag, um einen Post zu planen. Ein fertiges Reel trägst du unter „Fertig machen“ mit „In Planer eintragen“ ein. Dann gibst du es hier mit einem Tipp samt Caption an Instagram.</p>
     <div class="row"><button class="ghost" onclick="App.icsDownload(true)">Alle kommenden in meinen Kalender</button></div>
   </section>
   <section class="card hidden" id="planForm">
@@ -429,10 +499,20 @@
       <label>Format <select id="peKind"></select></label>
       <label>Stand <select id="peStatus"></select></label>
     </div>
-    <label>Notiz / Caption-Idee <textarea id="peNote" rows="3"></textarea></label>
+    <label>Caption <textarea id="peNote" rows="4"></textarea></label>
     <input type="hidden" id="peRef">
+    <div class="howto hidden" id="planHow">
+      <b>So geht's in Instagram weiter:</b>
+      <ol>
+        <li>Im Teilen-Fenster auf <b>Instagram</b> tippen, dann <b>Reels</b> (bei Karussells: <b>Beitrag</b>).</li>
+        <li>Weiter bis zur Beschreibung. Dort lange tippen und <b>Einsetzen</b>, deine Caption ist schon kopiert.</li>
+        <li>Zum Planen statt sofort teilen: <b>Weitere Optionen</b> bzw. „Erweiterte Einstellungen“ (heißt je nach Instagram-Version etwas anders) → <b>Planen</b> → Datum und Uhrzeit wählen. Instagram postet dann von selbst.</li>
+      </ol>
+      <p class="hint">Planen geht in Instagram mit einem Profi-Konto (Creator oder Business), das kannst du kostenlos in den Instagram-Einstellungen umstellen.</p>
+    </div>
     <div class="row wrap">
       <button class="primary" onclick="App.saveEntry()">Speichern</button>
+      <button class="primary hidden" id="peShare" onclick="App.shareToInstagram()">📲 An Instagram geben</button>
       <button class="ghost" id="peOpen">Öffnen</button>
       <button class="ghost" onclick="App.icsDownload(false)">Erinnerung in Kalender</button>
       <button class="ghost" id="peDel" onclick="App.delEntry()">Löschen</button>

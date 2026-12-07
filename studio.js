@@ -187,14 +187,19 @@ function slideOp(op) {
   if (op === "next" && cur < s.length - 1) cur++;
   showSlide(); saveSoon();
 }
-async function exportCarousel() {
-  await saveCar(); await document.fonts.load(`800 40px "${car.theme.font}"`).catch(() => {});
+async function carFiles(cc) {
+  await document.fonts.load(`800 40px "${cc.theme.font}"`).catch(() => {});
   const files = [];
-  for (let i = 0; i < car.slides.length; i++) {
-    const c = document.createElement("canvas"); c.width = CW; c.height = CH; await drawSlide(c.getContext("2d"), car, i);
+  for (let i = 0; i < cc.slides.length; i++) {
+    const c = document.createElement("canvas"); c.width = CW; c.height = CH; await drawSlide(c.getContext("2d"), cc, i);
     const b = await new Promise(r => c.toBlob(r, "image/jpeg", 0.93));
-    files.push(new File([b], `${car.name}-${String(i + 1).padStart(2, "0")}.jpg`, { type: "image/jpeg" }));
+    files.push(new File([b], `${cc.name}-${String(i + 1).padStart(2, "0")}.jpg`, { type: "image/jpeg" }));
   }
+  return files;
+}
+async function exportCarousel() {
+  await saveCar();
+  const files = await carFiles(car);
   try { if (navigator.canShare && navigator.canShare({ files })) { await navigator.share({ files }); return; } } catch (e) { if (e.name === "AbortError") return; }
   for (const f of files) { const a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); await new Promise(r => setTimeout(r, 300)); }
   h.toast("Folien werden heruntergeladen.");
@@ -227,6 +232,31 @@ export async function carouselFromReel(name, transcript) {
 }
 
 // ------------------------------------------------------------ Planer
+let shareFiles = null;
+async function prepareShare(ref) {
+  shareFiles = null; const b = $("peShare");
+  if (!ref) { b.classList.add("hidden"); return; }
+  b.classList.remove("hidden"); b.disabled = true; b.textContent = "Wird vorbereitet …";
+  try {
+    if (ref.startsWith("car:")) { const cc = (await cars()).find(x => x.id === ref.slice(4)); if (cc) shareFiles = await carFiles(cc); }
+    else {
+      const blob = await h.getBlob(ref + ":reel");
+      if (blob) shareFiles = [new File([blob], "reel." + (blob.type.includes("webm") ? "webm" : "mp4"), { type: blob.type })];
+    }
+  } catch {}
+  b.disabled = !shareFiles; b.textContent = shareFiles ? "📲 An Instagram geben" : "Reel zuerst erstellen (5 · Fertig)";
+}
+async function shareToInstagram() {
+  if (!shareFiles) return;
+  const cap = $("peNote").value || "";
+  if (cap && navigator.clipboard) navigator.clipboard.writeText(cap).catch(() => {});
+  try {
+    if (navigator.canShare && navigator.canShare({ files: shareFiles })) await navigator.share({ files: shareFiles });
+    else { h.toast("Teilen geht in diesem Browser nicht. Nimm Safari auf dem iPad."); return; }
+    $("planHow").classList.remove("hidden");
+    h.toast(cap ? "Caption ist kopiert. In Instagram einfach einfügen." : "Geteilt.", 6000);
+  } catch (e) { if (e.name !== "AbortError") h.toast("Teilen hat nicht geklappt."); }
+}
 const KINDS = ["Reel", "Karussell", "Story", "Live", "Post"];
 const STATES = ["Idee", "In Arbeit", "Fertig", "Gepostet"];
 const plan = async () => (await h.kvGet("plan")) || [];
@@ -273,6 +303,7 @@ async function editEntry(id, pre) {
   $("peStatus").innerHTML = STATES.map(k => `<option>${k}</option>`).join(""); $("peStatus").value = e.status;
   $("peNote").value = e.note || ""; $("peRef").value = e.ref || "";
   $("peOpen").classList.toggle("hidden", !e.ref); $("peDel").classList.toggle("hidden", !id);
+  prepareShare(e.ref);
   $("planForm").scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 async function saveEntry() {
@@ -299,6 +330,13 @@ async function icsDownload(all) {
   const a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); a.remove();
 }
 async function aiIdeas() {
+  if (!h.settings().hasApiKey) {
+    const t = $("planTopic").value.trim();
+    if (!t) { h.toast("Schreib ein Thema in das Feld daneben, z. B. Selbstwert."); return; }
+    const list = await plan(), kinds = ["Reel", "Karussell", "Reel", "Story"];
+    h.hookIdeas(t, 8).forEach((title, i) => list.push({ id: uid(), date: "", time: "", title, kind: kinds[i % 4], status: "Idee", note: "", ref: "" }));
+    await savePlan(list); drawMonth(); h.toast("8 Ideen im Ideen-Speicher."); return;
+  }
   const b = $("planAiBtn"); b.disabled = true; b.textContent = "Claude denkt nach …";
   try {
     const st = h.settings();
@@ -313,14 +351,14 @@ async function aiIdeas() {
 function bindPlanner() {
   $("planPrev").onclick = () => { month = new Date(month.getFullYear(), month.getMonth() - 1, 1); drawMonth(); };
   $("planNext").onclick = () => { month = new Date(month.getFullYear(), month.getMonth() + 1, 1); drawMonth(); };
-  $("peOpen").onclick = async () => { const ref = $("peRef").value; if (ref.startsWith("car:")) openCar(ref.slice(4)); else if (ref) h.openProject(ref); };
+  $("peOpen").onclick = async () => { const ref = $("peRef").value; if (ref.startsWith("car:")) openCar(ref.slice(4)); else if (ref.startsWith("tr:")) window.App.openTr(ref.slice(3)); else if (ref) h.openProject(ref); };
 }
 
 export function initStudio(helpers) {
   h = helpers; bindCarousel(); bindPlanner();
   Object.assign(window.App, {
     openCarousels, newCarousel: () => newCarousel(), slideOp, exportCarousel, aiCarouselClick,
-    openPlanner: () => openPlanner(), saveEntry, delEntry, icsDownload, aiIdeas, newIdea: () => editEntry(null, { date: "" }),
+    openPlanner: () => openPlanner(), shareToInstagram, saveEntry, delEntry, icsDownload, aiIdeas, newIdea: () => editEntry(null, { date: "" }),
     planCarousel: () => { saveCar(); openPlanner({ title: car.name, kind: "Karussell", ref: "car:" + car.id, status: "Fertig", date: iso(new Date()) }); },
   });
 }

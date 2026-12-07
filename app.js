@@ -2,6 +2,8 @@
 import { W, H, remapWords, chunkWords, drawOverlay, drawEndCard, drawSafeZones, zoomFor } from "./overlay.js";
 import { renderReel, pickMime, loadMedia } from "./render.js";
 import { decodeLong } from "./audio-extract.js";
+import { hookIdeas, guessTopic, captionDraft } from "./hooks.js";
+import { initTextReel } from "./textreel.js";
 import { initStudio, openPlanner, carouselFromReel } from "./studio.js";
 import { FILTERS, filterCss, tintColor, analyzeLight, drawItems, syncItemVideos, drawBadge, drawFiltered, activeItems, isVideoKind,
          SFX, MUSIC, makeSfx, makeMusic, wavBlob, speakingAt } from "./media.js";
@@ -103,7 +105,7 @@ async function libRemove(id) {
 }
 
 function toast(msg, ms = 3500) { const t = $("toast"); t.textContent = msg; t.classList.remove("hidden"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.add("hidden"), ms); }
-function show(view) { for (const v of ["home", "prep", "edit", "carousel", "plan"]) $("view-" + v).classList.toggle("hidden", v !== view); }
+function show(view) { for (const v of ["home", "prep", "edit", "carousel", "plan", "text"]) $("view-" + v).classList.toggle("hidden", v !== view); }
 const fmt = (t) => { t = Math.max(0, t || 0); return Math.floor(t / 60) + ":" + String(Math.floor(t % 60)).padStart(2, "0"); };
 
 // ------------------------------------------------------------ Einstellungen & Schriften
@@ -632,7 +634,8 @@ function fillHook() {
   $("hookUpper").checked = !!h.uppercase; $("hookBg").value = st.hookBg; $("hookTextColor").value = st.hookText;
   fontOptions($("hookFont"), st.hookFont, true);
   $("caption").value = S.project.caption || "";
-  $("kiHint").textContent = S.settings.hasApiKey ? "" : "Für die ✨-Knöpfe brauchst du einen Claude-API-Schlüssel (Einstellungen). Ohne Schlüssel funktioniert alles andere ganz normal.";
+  $("kiHint").textContent = S.settings.hasApiKey ? "Mit deinem Claude-Schlüssel schreibt Claude die Texte passend zu deinem Video." : "Ohne Claude-Schlüssel kommen Hooks und Caption aus meinen Vorlagen, kostenlos. Mit Schlüssel (Einstellungen) schreibt Claude sie passend zu deinem Video.";
+  $("hookTopic").value = S.project.topic || "";
   $("hookIdeas").innerHTML = "";
 }
 function showTab(name) {
@@ -1070,19 +1073,30 @@ async function ask(prompt, schema) {
   return JSON.parse(resp.content.find(b => b.type === "text").text);
 }
 const transcriptText = () => S.project.words.filter(w => !w.cut).map(w => w.t).join(" ");
+function showHookIdeas(list) {
+  $("hookIdeas").innerHTML = "";
+  for (const h of list) { const x = document.createElement("button"); x.className = "idea"; x.textContent = h; x.onclick = () => { $("hookText").value = h; S.project.hook.text = h; save(); }; $("hookIdeas").appendChild(x); }
+}
+function topicNow() { const t = $("hookTopic").value.trim() || guessTopic(transcriptText()); $("hookTopic").value = t; S.project.topic = t; save(); return t; }
+function freeHooks() { showHookIdeas(hookIdeas(topicNow(), 8)); }
+function freeCaption() {
+  const text = captionDraft({ topic: topicNow(), transcript: transcriptText(), hook: S.project.hook.text });
+  $("caption").value = text; S.project.caption = text; save(); toast("Vorschlag eingefügt. Pass ihn gern noch an.");
+}
 async function kiHooks() {
+  if (!S.settings.hasApiKey) { freeHooks(); return; }
   const b = $("btnHooks"); b.disabled = true; b.textContent = "Claude denkt nach …";
   try {
     const r = await ask("Du schreibst Hook-Texte für Instagram-Reels auf Deutsch. Ein Hook ist der kurze Text, der in den ersten 3 Sekunden oben im Video steht und zum Weiterschauen bringt.\n" +
       `Über die Marke: ${S.settings.brand || "keine Angaben"}\n\nDas wird im Video gesagt:\n<transkript>\n${transcriptText()}\n</transkript>\n\n` +
       "Schreibe 6 verschiedene Hooks (je höchstens 9 Wörter), passend zum Inhalt, in Du-Form, ohne Emojis und ohne Hashtags. Mische Stile: Frage, Versprechen, Fehler-Warnung, Zahl, Neugier, Meinung.",
       { type: "object", properties: { hooks: { type: "array", items: { type: "string" } } }, required: ["hooks"], additionalProperties: false });
-    $("hookIdeas").innerHTML = "";
-    for (const h of r.hooks) { const x = document.createElement("button"); x.className = "idea"; x.textContent = h; x.onclick = () => { $("hookText").value = h; S.project.hook.text = h; save(); }; $("hookIdeas").appendChild(x); }
+    showHookIdeas(r.hooks);
   } catch (e) { toast(e.message, 7000); }
-  b.disabled = false; b.textContent = "✨ Hook-Ideen von Claude";
+  b.disabled = false; b.textContent = "✨ Hook-Ideen";
 }
 async function kiCaption() {
+  if (!S.settings.hasApiKey) { freeCaption(); return; }
   const b = $("btnCaption"); b.disabled = true; b.textContent = "Claude schreibt …";
   try {
     const ex = S.settings.captionExamples;
@@ -1093,7 +1107,7 @@ async function kiCaption() {
     const text = r.caption.trim() + "\n\n" + r.hashtags.join(" ");
     $("caption").value = text; S.project.caption = text; save();
   } catch (e) { toast(e.message, 7000); }
-  b.disabled = false; b.textContent = "✨ Caption von Claude schreiben lassen";
+  b.disabled = false; b.textContent = "✨ Caption-Vorschlag";
 }
 function copyCaption() { navigator.clipboard.writeText($("caption").value).then(() => toast("Caption kopiert.")); }
 
@@ -1176,8 +1190,8 @@ function addVariant(hook) {
 async function variantsFromIdeas() {
   const ideas = [...document.querySelectorAll("#hookIdeas .idea")].map(x => x.textContent);
   if (!ideas.length) {
-    if (!S.settings.hasApiKey) { toast("Schreib die Hooks selbst in die Felder, oder hol dir zuerst Hook-Ideen (Tab 4, braucht Claude-Schlüssel).", 7000); return; }
-    toast("Ich hole Hook-Ideen von Claude …"); await kiHooks();
+    if (S.settings.hasApiKey) toast("Ich hole Hook-Ideen von Claude …");
+    await kiHooks();
   }
   const list = [...document.querySelectorAll("#hookIdeas .idea")].map(x => x.textContent);
   const vs = variantsOf(); const looks = ["box", "pop", "editorial", "marker", "wort"];
@@ -1264,6 +1278,7 @@ async function goSide(go) {
   closeSide();
   if (go === "new") { $("file").click(); home(); markSide("home"); return; }
   if (go === "home") { home(); markSide(go); return; }
+  if (go === "text") { pauseAll(); window.App.openTextReels(); markSide(go); return; }
   if (go === "carousel") { pauseAll(); window.App.openCarousels(); markSide(go); return; }
   if (go === "plan") { pauseAll(); openPlanner(); markSide(go); return; }
   if (go === "settings") { openSettings(); return; }
@@ -1284,7 +1299,7 @@ async function goSide(go) {
 
 // ------------------------------------------------------------ Los geht's
 async function _debugWords(id, words) { const p = await getProject(id); p.words = words; p.status = "bereit"; await putProject(p); openProject(id); }
-window.App = { _stats: () => ({ swaps: S.swaps || 0, jumps: S.jumps || 0, segs: S.segments.length }), planThisReel: async () => { await saveNow(); pauseAll(); openPlanner({ title: S.project.name, kind: "Reel", ref: S.project.id, status: S.project.rendered ? "Fertig" : "In Arbeit", note: S.project.caption || "" }); },
+window.App = { freeHooks, freeCaption, _stats: () => ({ swaps: S.swaps || 0, jumps: S.jumps || 0, segs: S.segments.length }), planThisReel: async () => { await saveNow(); pauseAll(); openPlanner({ title: S.project.name, kind: "Reel", ref: S.project.id, status: S.project.rendered ? "Fertig" : "In Arbeit", note: S.project.caption || "" }); },
   reelToCarousel: async () => { try { pauseAll(); await carouselFromReel(S.project.name, transcriptText()); } catch (e) { toast(e.message, 7000); } }, addVariant, variantsFromIdeas, renderVariants, autoLight, copyStyleFrom, whooshCuts, addTextSticker, gifSearch, saveCover, newVersion, nextPart, dictNow, setBoard, retry, _debugWords, home, openSettings, closeSettings, saveSettings, togglePlay, resetCuts, kiHooks, kiCaption, copyCaption, render, cover, rename, shareReel };
 (async function init() {
   try { await loadSettings(); } catch (e) { toast("Der Speicher im Browser ist nicht verfügbar (privates Surfen?)."); return; }
@@ -1304,8 +1319,13 @@ window.App = { _stats: () => ({ swaps: S.swaps || 0, jumps: S.jumps || 0, segs: 
   document.querySelectorAll("#tabs button").forEach(b => b.addEventListener("click", () => markSide(b.dataset.tab === "schnitt" ? "schnitt" : "")));
   S.vids = [$("video"), $("video2")];
   setupUpload(); setupScrub(); bindLook(); bindExtras(); bindCover();
-  initStudio({ kvGet, kvPut, putBlob, getBlob, delBlob: (k) => tx("blobs", "readwrite", s => s.delete(k)), toast, show, ask,
+  initStudio({ hookIdeas, kvGet, kvPut, putBlob, getBlob, delBlob: (k) => tx("blobs", "readwrite", s => s.delete(k)), toast, show, ask,
     settings: () => S.settings, fonts: () => S.fonts, openProject });
+  initTextReel({ kvGet, kvPut, putBlob, getBlob, delBlob: (k) => tx("blobs", "readwrite", s => s.delete(k)), toast, show, hookIdeas, addToLib, probeDuration,
+    settings: () => S.settings, fonts: () => S.fonts, openPlanner: (x) => openPlanner(x),
+    musicOptions: async (sel, val) => { const songs = (await libList()).filter(x => x.kind === "audio");
+      sel.innerHTML = `<option value="">Keine Musik</option>` + MUSIC.map(x => `<option value="built:${x.id}">${x.name}</option>`).join("") + songs.map(x => `<option value="lib:${x.id}">${esc(x.name)}</option>`).join("");
+      sel.value = val || ""; } });
   $("s_fontFile").onchange = (e) => e.target.files[0] && addFont(e.target.files[0]);
   document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => showTab(b.dataset.tab));
   document.querySelectorAll("#clickMode button").forEach(b => b.onclick = () => {
