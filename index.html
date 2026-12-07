@@ -26,7 +26,9 @@
 <header class="top">
   <div class="logo" onclick="App.home()"><img src="icons/logo.png" alt="Oséa Studios"><span id="appName">Oséa Cutter</span></div>
   <nav>
-    <button class="ghost" onclick="App.home()">Meine Reels</button>
+    <button class="ghost" onclick="App.home()">Reels</button>
+    <button class="ghost" onclick="App.openCarousels()">Karussell</button>
+    <button class="ghost" onclick="App.openPlanner()">Planer</button>
     <button class="ghost" onclick="App.openSettings()">Einstellungen</button>
   </nav>
 </header>
@@ -265,6 +267,16 @@
           <div id="coverBox" class="hidden"><img id="coverImg" class="cover"><a class="btn ghost" id="dlCover">⬇ Cover herunterladen</a></div>
         </div>
 
+        <h3>Test-Reels (bis zu 5 Varianten)</h3>
+        <p class="hint">Gleicher Inhalt, aber anderer Hook oder Look. Poste sie als Test-Reels in Instagram und schau, welche am besten läuft.</p>
+        <div id="varList" class="itemlist"></div>
+        <div class="row wrap">
+          <button class="ghost" id="varAdd" onclick="App.addVariant()">＋ Variante</button>
+          <button class="ghost" onclick="App.variantsFromIdeas()">✨ Varianten aus Hook-Ideen</button>
+          <button class="primary" id="varRender" onclick="App.renderVariants()">Alle Varianten erstellen</button>
+        </div>
+        <p class="sub" id="varMsg"></p>
+
         <h3>Cover gestalten</h3>
         <div class="coverdesign">
           <canvas id="cvCanvas" width="1080" height="1920"></canvas>
@@ -288,6 +300,12 @@
           </div>
         </div>
 
+        <h3>Weiterverwenden</h3>
+        <div class="row wrap">
+          <button class="ghost" onclick="App.planThisReel()">In Planer eintragen</button>
+          <button class="ghost" onclick="App.reelToCarousel()">Karussell aus diesem Reel</button>
+        </div>
+
         <h3>Versionen &amp; Serie</h3>
         <div class="row"><button class="ghost" onclick="App.newVersion()">Neue Version von diesem Reel</button></div>
         <p class="hint">Gleiches Video, aber eigener Schnitt, Look und Hook. Ideal, um zwei Varianten zu vergleichen.</p>
@@ -303,12 +321,107 @@
   </div>
 </main>
 
+<!-- Karussell-Studio -->
+<main id="view-carousel" class="view hidden">
+  <div id="carHome">
+    <section class="hero"><h1>Karussell-Studio</h1><p class="sub">Folien im Format 4:5, in deinen Farben. Fertig zum Posten.</p></section>
+    <section class="card">
+      <h2>Neues Karussell</h2>
+      <div class="row"><button class="primary" onclick="App.newCarousel()">Leeres Karussell</button></div>
+      <label>Oder Thema eingeben und Claude schreiben lassen
+        <textarea id="carTopic" rows="2" placeholder="z. B. 5 Zeichen, dass du zu wenig für dich einstehst"></textarea></label>
+      <div class="row"><button class="ghost" id="carAiBtn" onclick="App.aiCarouselClick()">✨ Mit Claude erstellen</button></div>
+    </section>
+    <section class="card"><h2>Meine Karussells</h2><div id="carList" class="projects"></div></section>
+  </div>
+  <div id="carEditor" class="hidden">
+    <div class="editor">
+      <div class="left">
+        <canvas id="carCanvas" class="carcanvas" width="1080" height="1350"></canvas>
+        <div class="controls"><button class="round" onclick="App.slideOp('prev')">‹</button><span id="slPos" class="mono" style="flex:1;text-align:center"></span><button class="round" onclick="App.slideOp('next')">›</button></div>
+        <div class="thumbs" id="carThumbs"></div>
+      </div>
+      <div class="right">
+        <input class="title-input" id="carName">
+        <h3>Diese Folie</h3>
+        <label>Aufbau <select id="slLayout"></select></label>
+        <label>Titel <textarea id="slTitle" rows="2"></textarea></label>
+        <label>Text <textarea id="slBody" rows="5"></textarea></label>
+        <p class="hint" id="slBodyHint"></p>
+        <div id="slImgRow"><label class="btn ghost filebtn">＋ Foto wählen <input type="file" id="slImg" accept="image/*" hidden></label></div>
+        <div class="row wrap">
+          <button class="ghost" onclick="App.slideOp('add')">＋ Folie</button>
+          <button class="ghost" onclick="App.slideOp('dup')">Kopieren</button>
+          <button class="ghost" onclick="App.slideOp('left')">← nach vorne</button>
+          <button class="ghost" onclick="App.slideOp('right')">nach hinten →</button>
+          <button class="ghost" onclick="App.slideOp('del')">Löschen</button>
+        </div>
+        <h3>Design (alle Folien)</h3>
+        <div class="row wrap" id="carThemes"></div>
+        <div class="grid3">
+          <label>Hintergrund <input type="color" id="carBg"></label>
+          <label>Schrift <input type="color" id="carFg"></label>
+          <label>Akzent <input type="color" id="carAccent"></label>
+        </div>
+        <div class="grid2">
+          <label>Schriftart <select id="carFont"></select></label>
+          <label>Dein Name auf den Folien <input id="carHandle" placeholder="@deinname"></label>
+          <label class="check"><input type="checkbox" id="carNumbers"> Seitenzahlen (1/7)</label>
+        </div>
+        <div class="row">
+          <button class="primary" onclick="App.exportCarousel()">Alle Folien sichern</button>
+          <button class="ghost" onclick="App.planCarousel()">In Planer eintragen</button>
+          <button class="ghost" onclick="App.openCarousels()">Zur Übersicht</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<!-- Planer -->
+<main id="view-plan" class="view hidden">
+  <section class="hero"><h1>Planer</h1><p class="sub" id="planStats"></p></section>
+  <section class="card">
+    <div class="row" style="justify-content:space-between;align-items:center">
+      <button class="round" id="planPrev">‹</button><h2 id="planMonth" style="margin:0"></h2><button class="round" id="planNext">›</button>
+    </div>
+    <div class="cal" id="planGrid"></div>
+    <p class="hint">Tippe auf einen Tag, um einen Post zu planen.</p>
+    <div class="row"><button class="ghost" onclick="App.icsDownload(true)">Alle kommenden in meinen Kalender</button></div>
+  </section>
+  <section class="card hidden" id="planForm">
+    <h2>Post planen</h2>
+    <div class="grid2">
+      <label>Datum (leer = Idee) <input type="date" id="peDate"></label>
+      <label>Uhrzeit <input type="time" id="peTime"></label>
+      <label>Titel <input id="peTitle" placeholder="z. B. 3 Fehler beim Posten"></label>
+      <label>Format <select id="peKind"></select></label>
+      <label>Stand <select id="peStatus"></select></label>
+    </div>
+    <label>Notiz / Caption-Idee <textarea id="peNote" rows="3"></textarea></label>
+    <input type="hidden" id="peRef">
+    <div class="row wrap">
+      <button class="primary" onclick="App.saveEntry()">Speichern</button>
+      <button class="ghost" id="peOpen">Öffnen</button>
+      <button class="ghost" onclick="App.icsDownload(false)">Erinnerung in Kalender</button>
+      <button class="ghost" id="peDel" onclick="App.delEntry()">Löschen</button>
+    </div>
+  </section>
+  <section class="card">
+    <h2>Ideen-Speicher</h2>
+    <div id="planIdeas" class="itemlist"></div>
+    <div class="row wrap"><button class="ghost" onclick="App.newIdea()">＋ Idee</button>
+      <input id="planTopic" placeholder="Schwerpunkt (optional)" style="max-width:260px"><button class="ghost" id="planAiBtn" onclick="App.aiIdeas()">✨ Ideen von Claude</button></div>
+  </section>
+</main>
+
 <!-- Einstellungen -->
 <div class="modal hidden" id="settings">
   <div class="modal-box">
     <h2>Einstellungen</h2>
     <div class="grid2">
       <label>Name der App <input id="s_appName"></label>
+      <label>Dein Instagram-Name <input id="s_handle" placeholder="@deinname"></label>
       <label>Spracherkennung
         <select id="s_whisperModel">
           <option value="schnell">Schnell (Modell ca. 80 MB)</option>

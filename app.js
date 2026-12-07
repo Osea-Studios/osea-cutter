@@ -1,6 +1,7 @@
 // Oséa Cutter – läuft komplett im Browser (iPad-Safari). Videos und Projekte bleiben auf dem Gerät (IndexedDB).
 import { W, H, remapWords, chunkWords, drawOverlay, drawEndCard, drawSafeZones, zoomFor } from "./overlay.js";
 import { renderReel, pickMime, loadMedia } from "./render.js";
+import { initStudio, openPlanner, carouselFromReel } from "./studio.js";
 import { FILTERS, filterCss, tintColor, analyzeLight, drawItems, syncItemVideos, drawBadge, drawFiltered, activeItems, isVideoKind,
          SFX, MUSIC, makeSfx, makeMusic, wavBlob, speakingAt } from "./media.js";
 
@@ -18,7 +19,7 @@ const norm = (t) => t.toLowerCase().replace(/[.,!?;:„“"'»«()\-–]/g, "");
 const DEFAULTS = {
   appName: "Oséa Cutter", brand: "", textColor: "#EEEAE7", accentColor: "#E8B4B8", boxColor: "#350E13",
   hookBg: "#EEEAE7", hookText: "#350E13", font: "Montserrat", hookFont: "", look: "box", cutMode: "natuerlich",
-  whisperModel: "schnell", apiKey: "", captionExamples: "", dictionary: "Oséa", giphyKey: "",
+  whisperModel: "schnell", apiKey: "", captionExamples: "", dictionary: "Oséa", giphyKey: "", handle: "",
 };
 const SYSTEM_FONTS = ["Montserrat", "Helvetica Neue", "Avenir Next", "Futura", "Gill Sans", "Georgia", "Didot", "Baskerville", "Arial", "Verdana", "Trebuchet MS", "Times New Roman", "Courier New"];
 const LOOKS = [
@@ -73,6 +74,7 @@ async function deleteProject(id) {
   const p = await getProject(id); if (!p) return;
   await tx("projects", "readwrite", s => s.delete(id));
   for (const k of ["reel", "cover"]) await tx("blobs", "readwrite", s => s.delete(id + ":" + k));
+  for (const v of p.variants || []) await tx("blobs", "readwrite", s => s.delete(id + ":var:" + v.uid));
   const key = srcKey(p), others = (await allProjects()).filter(o => srcKey(o) === key);
   if (!others.length) await tx("blobs", "readwrite", s => s.delete(key));
   else if (key === id + ":src") { // eine Version nutzt das Video noch: dort weiterleben lassen
@@ -93,7 +95,7 @@ async function libRemove(id) {
 }
 
 function toast(msg, ms = 3500) { const t = $("toast"); t.textContent = msg; t.classList.remove("hidden"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.add("hidden"), ms); }
-function show(view) { for (const v of ["home", "prep", "edit"]) $("view-" + v).classList.toggle("hidden", v !== view); }
+function show(view) { for (const v of ["home", "prep", "edit", "carousel", "plan"]) $("view-" + v).classList.toggle("hidden", v !== view); }
 const fmt = (t) => { t = Math.max(0, t || 0); return Math.floor(t / 60) + ":" + String(Math.floor(t % 60)).padStart(2, "0"); };
 
 // ------------------------------------------------------------ Einstellungen & Schriften
@@ -265,7 +267,7 @@ async function openProject(id) {
   $("video").src = S.srcUrl;
   renderModes($("cutModesSmall"), true);
   fillLook(); fillHook(); recompute(); renderWords(); showTab("schnitt");
-  await loadPreviewMedia(); fillExtras(); fillCover(); fillSeries();
+  await loadPreviewMedia(); fillExtras(); fillCover(); fillSeries(); fillVariants();
   $("renderMsg").textContent = ""; $("renderBarWrap").classList.add("hidden"); $("coverBox").classList.add("hidden");
   $("result").classList.add("hidden");
   if (p.rendered) showResult();
@@ -632,7 +634,7 @@ async function duplicate(id) {
   const p = await getProject(id); ensureFields(p);
   const n = clone(p);
   n.id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-  n.srcKey = srcKey(p); n.created = Date.now(); n.rendered = false; delete n.renderedAt;
+  n.srcKey = srcKey(p); n.created = Date.now(); n.rendered = false; delete n.renderedAt; n.variants = (n.variants || []).map(v => ({ ...v, done: false }));
   const base = p.name.replace(/ \(Version \d+\)$/, "");
   const count = (await allProjects()).filter(o => o.name.startsWith(base)).length;
   n.name = `${base} (Version ${count + 1})`;
@@ -1064,6 +1066,28 @@ async function saveNow() {
 }
 function rename(v) { S.project.name = v.trim() || "Reel"; save(); }
 
+// Ein Reel bauen; over = { hook, look } für Test-Varianten
+async function buildReel(audioCtx, over, onProgress, onMsg) {
+  const p = S.project, look = over && over.look ? (S.looks.find(l => l.id === over.look) || curLook()) : curLook();
+  const hook = over && over.hook != null ? { ...p.hook, text: over.hook } : p.hook;
+  await document.fonts.load(`800 60px "${p.style.font}"`).catch(() => {});
+  onMsg && onMsg("Musik und Material werden vorbereitet …");
+  const lib = await libList(), mediaBlobs = new Map();
+  for (const it of p.items) if (it.lib && !mediaBlobs.has(it.lib)) {
+    const b = await getBlob(it.lib); const meta = lib.find(x => "lib:" + x.id === it.lib);
+    if (b) mediaBlobs.set(it.lib, { blob: b, kind: meta ? meta.kind : it.kind });
+  }
+  const cache = new Map(), sfx = [];
+  for (const s of p.sfx) { const b = await sfxBuffer(audioCtx, s.kind, cache); if (b) sfx.push({ t: s.t, buffer: b, vol: s.vol }); }
+  let music = null; try { music = await musicBuffer(audioCtx, p.music.src); } catch { toast("Der Song konnte nicht geladen werden, das Reel wird ohne Musik erstellt.", 6000); }
+  onMsg && onMsg("Reel wird erstellt … bitte Seite offen und Bildschirm an lassen.");
+  return renderReel({
+    items: p.items, mediaBlobs, series: p.series,
+    audio: { voice: p.music.voice ?? 1, music, musicVol: p.music.vol, musicOffset: p.music.offset || 0, duck: p.music.duck !== false, sfx },
+    blob: await getBlob(srcKey(p)), segments: S.segments, words: p.words, look, style: p.style, hook, end: p.end,
+    audioCtx, onProgress,
+  });
+}
 async function render() {
   if (!window.MediaRecorder || !pickMime()) { toast("Dieser Browser kann leider keine Videos aufnehmen. Bitte nimm Safari auf dem iPad.", 7000); return; }
   const audioCtx = new (window.AudioContext || window.webkitAudioContext)(); // muss sofort beim Tippen passieren
@@ -1073,24 +1097,8 @@ async function render() {
   let wake = null; try { wake = await navigator.wakeLock?.request("screen"); } catch {}
   try {
     await saveNow();
-    await document.fonts.load(`800 60px "${S.project.style.font}"`).catch(() => {});
     const p = S.project;
-    $("renderMsg").textContent = "Musik und Material werden vorbereitet …";
-    const lib = await libList(), mediaBlobs = new Map();
-    for (const it of p.items) if (it.lib && !mediaBlobs.has(it.lib)) {
-      const b = await getBlob(it.lib); const meta = lib.find(x => "lib:" + x.id === it.lib);
-      if (b) mediaBlobs.set(it.lib, { blob: b, kind: meta ? meta.kind : it.kind });
-    }
-    const cache = new Map(), sfx = [];
-    for (const s of p.sfx) { const b = await sfxBuffer(audioCtx, s.kind, cache); if (b) sfx.push({ t: s.t, buffer: b, vol: s.vol }); }
-    let music = null; try { music = await musicBuffer(audioCtx, p.music.src); } catch { toast("Der Song konnte nicht geladen werden, das Reel wird ohne Musik erstellt.", 6000); }
-    $("renderMsg").textContent = "Reel wird erstellt … bitte Seite offen und Bildschirm an lassen.";
-    const blob = await renderReel({
-      items: p.items, mediaBlobs, series: p.series,
-      audio: { voice: p.music.voice ?? 1, music, musicVol: p.music.vol, musicOffset: p.music.offset || 0, duck: p.music.duck !== false, sfx },
-      blob: await getBlob(srcKey(p)), segments: S.segments, words: p.words, look: curLook(), style: p.style, hook: p.hook, end: p.end,
-      audioCtx, onProgress: (x) => { $("renderBar").style.width = Math.round(x * 100) + "%"; },
-    });
+    const blob = await buildReel(audioCtx, null, (x) => { $("renderBar").style.width = Math.round(x * 100) + "%"; }, (m) => { $("renderMsg").textContent = m; });
     await putBlob(p.id + ":reel", blob);
     p.rendered = true; p.renderedAt = Date.now(); p.reelType = blob.type; await putProject(p);
     $("renderMsg").textContent = "Dein Reel ist fertig."; $("renderBarWrap").classList.add("hidden");
@@ -1098,6 +1106,68 @@ async function render() {
   } catch (e) { $("renderMsg").textContent = "Das hat nicht geklappt: " + e.message; }
   finally { b.disabled = false; audioCtx.close().catch(() => {}); try { wake && wake.release(); } catch {} }
 }
+
+// ------------------------------------------------------------ Teil 3: Test-Reels (bis zu 5 Varianten)
+function variantsOf() { const p = S.project; if (!p.variants) p.variants = []; return p.variants; }
+function fillVariants() {
+  const box = $("varList"), vs = variantsOf(); box.innerHTML = "";
+  vs.forEach((v, i) => {
+    const d = document.createElement("div"); d.className = "item";
+    d.innerHTML = `<b style="flex:0 0 auto;min-width:0">${String.fromCharCode(65 + i)}</b><input data-a="hook" placeholder="Hook dieser Variante" style="flex:1;min-width:160px">
+      <select data-a="look">${S.looks.map(l => `<option value="${l.id}">${esc(l.name)}</option>`).join("")}</select>
+      <span class="vres"></span><button class="ghost" data-a="del">✕</button>`;
+    const h = d.querySelector("[data-a=hook]"); h.value = v.hook || ""; h.oninput = (e) => { v.hook = e.target.value; save(); };
+    const l = d.querySelector("[data-a=look]"); l.value = v.look || S.project.look; l.onchange = (e) => { v.look = e.target.value; save(); };
+    d.querySelector("[data-a=del]").onclick = () => { vs.splice(i, 1); fillVariants(); save(); };
+    if (v.done) {
+      const r = d.querySelector(".vres"), btn = document.createElement("button"); btn.className = "primary"; btn.textContent = "Sichern";
+      btn.onclick = () => shareBlobKey(S.project.id + ":var:" + v.uid, `${S.project.name} ${String.fromCharCode(65 + i)}`); r.appendChild(btn);
+    }
+    box.appendChild(d);
+  });
+  $("varAdd").disabled = vs.length >= 5;
+}
+function addVariant(hook) {
+  const vs = variantsOf(); if (vs.length >= 5) { toast("Höchstens 5 Varianten."); return; }
+  vs.push({ uid: uid(), hook: hook ?? S.project.hook.text ?? "", look: S.project.look }); fillVariants(); save();
+}
+async function variantsFromIdeas() {
+  const ideas = [...document.querySelectorAll("#hookIdeas .idea")].map(x => x.textContent);
+  if (!ideas.length) {
+    if (!S.settings.hasApiKey) { toast("Schreib die Hooks selbst in die Felder, oder hol dir zuerst Hook-Ideen (Tab 4, braucht Claude-Schlüssel).", 7000); return; }
+    toast("Ich hole Hook-Ideen von Claude …"); await kiHooks();
+  }
+  const list = [...document.querySelectorAll("#hookIdeas .idea")].map(x => x.textContent);
+  const vs = variantsOf(); const looks = ["box", "pop", "editorial", "marker", "wort"];
+  for (const h of list) { if (vs.length >= 5) break; vs.push({ uid: uid(), hook: h, look: looks[vs.length % looks.length] }); }
+  fillVariants(); save();
+}
+async function renderVariants() {
+  if (!window.MediaRecorder || !pickMime()) { toast("Dieser Browser kann leider keine Videos aufnehmen. Bitte nimm Safari auf dem iPad.", 7000); return; }
+  const vs = variantsOf(); if (!vs.length) { toast("Leg zuerst mindestens eine Variante an."); return; }
+  const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  const b = $("varRender"); b.disabled = true; $("video").pause();
+  let wake = null; try { wake = await navigator.wakeLock?.request("screen"); } catch {}
+  try {
+    await saveNow();
+    for (let i = 0; i < vs.length; i++) {
+      const v = vs[i], L = String.fromCharCode(65 + i);
+      const blob = await buildReel(audioCtx, { hook: v.hook, look: v.look },
+        (x) => { $("varMsg").textContent = `Variante ${L} von ${vs.length}: ${Math.round(x * 100)} %`; }, () => {});
+      await putBlob(S.project.id + ":var:" + v.uid, blob); v.done = true; await saveNow(); fillVariants();
+    }
+    $("varMsg").textContent = "Alle Varianten sind fertig. Tippe bei jeder auf „Sichern“.";
+  } catch (e) { $("varMsg").textContent = "Das hat nicht geklappt: " + e.message; }
+  finally { b.disabled = false; audioCtx.close().catch(() => {}); try { wake && wake.release(); } catch {} }
+}
+async function shareBlobKey(key, name) {
+  const blob = await getBlob(key); if (!blob) return;
+  const ext = blob.type.includes("webm") ? "webm" : blob.type.includes("jpeg") ? "jpg" : "mp4";
+  const file = new File([blob], `${name}.${ext}`, { type: blob.type });
+  try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file] }); return; } } catch (e) { if (e.name === "AbortError") return; }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
+}
+
 async function showResult() {
   const blob = await getBlob(S.project.id + ":reel"); if (!blob) return;
   if (S.resultUrl) URL.revokeObjectURL(S.resultUrl);
@@ -1126,7 +1196,7 @@ async function cover() {
 }
 
 // ------------------------------------------------------------ Einstellungen
-const SKEYS = ["giphyKey", "dictionary", "appName", "brand", "textColor", "accentColor", "boxColor", "hookBg", "hookText", "font", "whisperModel", "captionExamples"];
+const SKEYS = ["handle", "giphyKey", "dictionary", "appName", "brand", "textColor", "accentColor", "boxColor", "hookBg", "hookText", "font", "whisperModel", "captionExamples"];
 function openSettings() {
   fontOptions($("s_font"), S.settings.font);
   for (const k of SKEYS) if (k !== "font") $("s_" + k).value = S.settings[k] || "";
@@ -1147,10 +1217,13 @@ async function saveSettings() {
 
 // ------------------------------------------------------------ Los geht's
 async function _debugWords(id, words) { const p = await getProject(id); p.words = words; p.status = "bereit"; await putProject(p); openProject(id); }
-window.App = { autoLight, copyStyleFrom, whooshCuts, addTextSticker, gifSearch, saveCover, newVersion, nextPart, dictNow, setBoard, retry, _debugWords, home, openSettings, closeSettings, saveSettings, togglePlay, resetCuts, kiHooks, kiCaption, copyCaption, render, cover, rename, shareReel };
+window.App = { planThisReel: async () => { await saveNow(); $("video").pause(); openPlanner({ title: S.project.name, kind: "Reel", ref: S.project.id, status: S.project.rendered ? "Fertig" : "In Arbeit", note: S.project.caption || "" }); },
+  reelToCarousel: async () => { try { $("video").pause(); await carouselFromReel(S.project.name, transcriptText()); } catch (e) { toast(e.message, 7000); } }, addVariant, variantsFromIdeas, renderVariants, autoLight, copyStyleFrom, whooshCuts, addTextSticker, gifSearch, saveCover, newVersion, nextPart, dictNow, setBoard, retry, _debugWords, home, openSettings, closeSettings, saveSettings, togglePlay, resetCuts, kiHooks, kiCaption, copyCaption, render, cover, rename, shareReel };
 (async function init() {
   try { await loadSettings(); } catch (e) { toast("Der Speicher im Browser ist nicht verfügbar (privates Surfen?)."); return; }
   setupUpload(); setupScrub(); bindLook(); bindExtras(); bindCover();
+  initStudio({ kvGet, kvPut, putBlob, getBlob, delBlob: (k) => tx("blobs", "readwrite", s => s.delete(k)), toast, show, ask,
+    settings: () => S.settings, fonts: () => S.fonts, openProject });
   $("s_fontFile").onchange = (e) => e.target.files[0] && addFont(e.target.files[0]);
   document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => showTab(b.dataset.tab));
   document.querySelectorAll("#clickMode button").forEach(b => b.onclick = () => {

@@ -194,3 +194,19 @@ button.small { padding: 6px 10px; font-size: 12px; min-height: 34px; justify-con
 .proj .copy { border: none; background: none; color: var(--muted); padding: 4px 8px; }
 @media (max-width: 700px) { .coverdesign { grid-template-columns: 1fr; } .coverdesign canvas { max-width: 240px; } }
 .filebtn input { display: none !important; }
+/* ---------- Teil 3 */
+.carcanvas { width: 100%; aspect-ratio: 4/5; border-radius: 16px; box-shadow: 0 18px 50px rgba(30, 20, 60, .18); background: #fff; }
+.thumbs { display: flex; gap: 8px; overflow-x: auto; padding: 10px 0; }
+.thumbs canvas { width: 72px; aspect-ratio: 4/5; border-radius: 6px; border: 2px solid transparent; cursor: pointer; flex: 0 0 auto; }
+.thumbs canvas.active { border-color: var(--brand); }
+.cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-top: 12px; }
+.cal .dow { font-size: 12px; color: var(--muted); text-align: center; padding: 4px 0; }
+.cal .day { min-height: 84px; border: 1px solid var(--line); border-radius: 10px; padding: 4px; background: #fff; cursor: pointer; overflow: hidden; }
+.cal .day.empty { background: none; border: none; cursor: default; }
+.cal .day.today { border-color: var(--brand); border-width: 2px; }
+.cal .num { font-size: 12px; color: var(--muted); }
+.cal .pe { font-size: 11px; border-radius: 6px; padding: 2px 5px; margin-top: 3px; background: var(--brand-soft); color: var(--brand); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cal .pe.st-2 { background: #e6efe3; color: #2f5a2a; }
+.cal .pe.st-3 { background: var(--brand); color: #fff; }
+nav { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+@media (max-width: 700px) { .cal .day { min-height: 60px; } nav button { padding: 7px 11px; font-size: 13px; } }
