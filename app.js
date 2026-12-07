@@ -1,6 +1,8 @@
 // Oséa Cutter – läuft komplett im Browser (iPad-Safari). Videos und Projekte bleiben auf dem Gerät (IndexedDB).
 import { W, H, remapWords, chunkWords, drawOverlay, drawEndCard, drawSafeZones, zoomFor } from "./overlay.js";
-import { renderReel, pickMime } from "./render.js";
+import { renderReel, pickMime, loadMedia } from "./render.js";
+import { FILTERS, filterCss, tintColor, analyzeLight, drawItems, syncItemVideos, drawBadge, drawFiltered, activeItems, isVideoKind,
+         SFX, MUSIC, makeSfx, makeMusic, wavBlob, speakingAt } from "./media.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -16,7 +18,7 @@ const norm = (t) => t.toLowerCase().replace(/[.,!?;:„“"'»«()\-–]/g, "");
 const DEFAULTS = {
   appName: "Oséa Cutter", brand: "", textColor: "#EEEAE7", accentColor: "#E8B4B8", boxColor: "#350E13",
   hookBg: "#EEEAE7", hookText: "#350E13", font: "Montserrat", hookFont: "", look: "box", cutMode: "natuerlich",
-  whisperModel: "schnell", apiKey: "", captionExamples: "", dictionary: "Oséa",
+  whisperModel: "schnell", apiKey: "", captionExamples: "", dictionary: "Oséa", giphyKey: "",
 };
 const SYSTEM_FONTS = ["Montserrat", "Helvetica Neue", "Avenir Next", "Futura", "Gill Sans", "Georgia", "Didot", "Baskerville", "Arial", "Verdana", "Trebuchet MS", "Times New Roman", "Courier New"];
 const LOOKS = [
@@ -38,7 +40,8 @@ const LOOKS = [
 ];
 
 const S = { settings: null, looks: LOOKS, fonts: [], project: null, segments: [], kept: [], clickMode: "cut",
-            cutMode: "natuerlich", saveTimer: null, srcUrl: null, resultUrl: null, chunks: null };
+            cutMode: "natuerlich", saveTimer: null, srcUrl: null, resultUrl: null, chunks: null,
+            media: new Map(), mediaDispose: [], mediaVer: 0, sel: null, boxes: [], pa: null };
 
 // ------------------------------------------------------------ Speicher auf dem Gerät (IndexedDB)
 let dbP = null;
@@ -65,9 +68,28 @@ const putBlob = (k, b) => tx("blobs", "readwrite", s => s.put(b, k));
 const getBlob = (k) => tx("blobs", "readonly", s => s.get(k));
 const kvGet = (k) => tx("kv", "readonly", s => s.get(k));
 const kvPut = (k, v) => tx("kv", "readwrite", s => s.put(v, k));
+const srcKey = (p) => p.srcKey || p.id + ":src";
 async function deleteProject(id) {
+  const p = await getProject(id); if (!p) return;
   await tx("projects", "readwrite", s => s.delete(id));
-  for (const k of ["src", "reel", "cover"]) await tx("blobs", "readwrite", s => s.delete(id + ":" + k));
+  for (const k of ["reel", "cover"]) await tx("blobs", "readwrite", s => s.delete(id + ":" + k));
+  const key = srcKey(p), others = (await allProjects()).filter(o => srcKey(o) === key);
+  if (!others.length) await tx("blobs", "readwrite", s => s.delete(key));
+  else if (key === id + ":src") { // eine Version nutzt das Video noch: dort weiterleben lassen
+    for (const o of others) { o.srcKey = key; await putProject(o); }
+  }
+}
+// ------------------------------------------------------------ Meine Medien (Songs, Geräusche, B-Roll, Bilder, GIFs)
+const libList = async () => (await kvGet("library")) || [];
+async function addToLib(blob, kind, name) {
+  const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  await putBlob("lib:" + id, blob);
+  const list = await libList(); list.push({ id, kind, name: name || kind, mime: blob.type || "", added: Date.now() });
+  await kvPut("library", list); return list[list.length - 1];
+}
+async function libRemove(id) {
+  await kvPut("library", (await libList()).filter(x => x.id !== id));
+  await tx("blobs", "readwrite", s => s.delete("lib:" + id));
 }
 
 function toast(msg, ms = 3500) { const t = $("toast"); t.textContent = msg; t.classList.remove("hidden"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.add("hidden"), ms); }
@@ -112,12 +134,20 @@ function renderModes(el, small) {
 async function home() {
   $("video").pause(); show("home"); renderModes($("modes"), false);
   const list = (await allProjects()).sort((a, b) => b.created - a.created);
+  const tpl = await kvGet("template"), tb = $("tplBanner");
+  tb.classList.toggle("hidden", !tpl);
+  if (tpl) {
+    tb.innerHTML = `<span>Nächster Teil: Wähle jetzt das Video für <b>Teil ${tpl.part}</b>. Stil, Musik und Endtafel werden übernommen.</span><button>Abbrechen</button>`;
+    tb.querySelector("button").onclick = async () => { await kvPut("template", null); home(); };
+  }
   $("projects").innerHTML = list.length ? "" : `<p class="hint">Noch keine Reels. Wähle oben dein erstes Video.</p>`;
   for (const p of list) {
     const d = document.createElement("div"); d.className = "proj";
     d.innerHTML = `<div><b></b><small>${new Date(p.created).toLocaleString("de-DE", { dateStyle: "medium", timeStyle: "short" })}</small></div>
-      <div>${p.rendered ? '<span class="tag">fertig</span>' : ""}<button class="x" title="Löschen">✕</button></div>`;
+      <div>${p.rendered ? '<span class="tag">fertig</span>' : ""}<button class="copy" title="Neue Version">⧉</button><button class="x" title="Löschen">✕</button></div>`;
     d.querySelector("b").textContent = p.name;
+    if (p.series && p.series.part) { const t = document.createElement("span"); t.className = "ser"; t.textContent = `Teil ${p.series.part}` + (p.series.name ? " · " + p.series.name : ""); d.querySelector("div").appendChild(t); }
+    d.querySelector(".copy").onclick = async (e) => { e.stopPropagation(); const n = await duplicate(p.id); toast(`„${n.name}“ angelegt.`); home(); };
     d.onclick = () => openProject(p.id);
     d.querySelector(".x").onclick = async (e) => {
       e.stopPropagation();
@@ -157,6 +187,12 @@ async function createProject(file) {
                font: s.font, hookFont: s.hookFont, position: 68, sizeScale: 1, subtitles: true, zoom: 1, brightness: 0 },
       hook: { text: "", duration: 3, position: 14, uppercase: false }, caption: "", rendered: false,
     };
+    const tpl = await kvGet("template");
+    if (tpl && tpl.from) {
+      const from = await getProject(tpl.from);
+      if (from) { ensureFields(from); ensureFields(p); copyStyle(from, p); p.series.part = tpl.part; p.cutMode = from.cutMode || p.cutMode; }
+      await kvPut("template", null);
+    }
     await putBlob(id + ":src", file);
     await putProject(p);
     openProject(id);
@@ -180,7 +216,7 @@ let worker = null;
 async function transcribe(p) {
   show("prep");
   $("prepTitle").textContent = "Ich höre dir zu …"; $("prepMsg").textContent = "Ton wird vorbereitet …"; $("prepBar").style.width = "2%";
-  const blob = await getBlob(p.id + ":src");
+  const blob = await getBlob(srcKey(p));
   let audio;
   try { audio = await decodeAudio16k(blob); }
   catch (e) { throw new Error("Den Ton aus diesem Video konnte ich nicht lesen. Versuch es bitte mit einem .mp4 oder .mov vom iPhone."); }
@@ -219,15 +255,17 @@ async function openProject(id) {
       p.status = "transkript"; return;
     }
   }
-  S.project = p; S.cutMode = p.cutMode || S.cutMode;
+  S.project = p; S.cutMode = p.cutMode || S.cutMode; ensureFields(p); S.sel = null;
+  S.mediaDispose.forEach(f => f()); S.mediaDispose = []; S.media = new Map(); if (S.pa) S.pa.key = null;
   if (!p.autoDone) { autoMark(p.words); p.autoDone = true; }
   show("edit");
   $("projName").value = p.name;
   if (S.srcUrl) URL.revokeObjectURL(S.srcUrl);
-  S.srcUrl = URL.createObjectURL(await getBlob(id + ":src"));
+  S.srcUrl = URL.createObjectURL(await getBlob(srcKey(p)));
   $("video").src = S.srcUrl;
   renderModes($("cutModesSmall"), true);
   fillLook(); fillHook(); recompute(); renderWords(); showTab("schnitt");
+  await loadPreviewMedia(); fillExtras(); fillCover(); fillSeries();
   $("renderMsg").textContent = ""; $("renderBarWrap").classList.add("hidden"); $("coverBox").classList.add("hidden");
   $("result").classList.add("hidden");
   if (p.rendered) showResult();
@@ -413,7 +451,7 @@ function editChunk(idxs, value) {
 function curLook() { return S.looks.find(l => l.id === S.project.look) || S.looks[0]; }
 const ovc = () => $("ov").getContext("2d");
 function rebuildChunks() {
-  const { words } = remapWords(S.project.words, S.segments);
+  const { words } = remapWords(S.project.words, S.segments); S.outWords = words;
   const look = curLook();
   S.chunks = chunkWords(words, look.oneWord ? 1 : (look.wordsPerLine || 4));
 }
@@ -439,17 +477,27 @@ function tick() {
     const segI = S.segments.findIndex(([a, b]) => v.currentTime >= a - 0.001 && v.currentTime < b);
     v.style.transform = `scale(${zoomFor(segI, p.style)})`;
     if (!v.paused) S.endUntil = 0;
-    v.style.filter = `brightness(${1 + (+p.style.brightness || 0) * 1.6})`;
+    v.style.filter = filterCss(p.style); $("tint").style.background = tintColor(p.style) || "transparent";
+    const playing = !v.paused;
+    syncItemVideos(o, playing, p.items, S.media);
+    previewAudio(o, playing);
+    const vidOn = activeItems(p.items, o).some(it => isVideoKind(it.kind));
     // aktuelles Wort im Editor markieren
     let idx = -1; const ws = p.words, t = v.currentTime;
     for (let i = 0; i < ws.length; i++) { if (t >= ws[i].s - 0.02 && t < ws[i].e + 0.15) { idx = i; break; } }
     if (S.wordEls && S._now !== idx) { if (S._now >= 0 && S.wordEls[S._now]) S.wordEls[S._now].classList.remove("now"); if (idx >= 0 && S.wordEls[idx]) S.wordEls[idx].classList.add("now"); S._now = idx; }
     const endOn = S.endUntil && performance.now() < S.endUntil;
-    const key = o.toFixed(2) + JSON.stringify(p.style) + p.look + JSON.stringify(p.hook) + S.segVersion + (endOn ? "E" + Math.round(performance.now() / 50) : "");
+    const key = o.toFixed(2) + JSON.stringify(p.style) + p.look + JSON.stringify(p.hook) + S.segVersion + JSON.stringify(p.items) + JSON.stringify(p.series) + S.sel + S.mediaVer +
+      (endOn ? "E" + Math.round(performance.now() / 50) : "") + (vidOn ? "V" + performance.now() : "");
     if (key !== lastKey) {
       lastKey = key; const c = ovc();
       if (endOn) { c.clearRect(0, 0, W, H); drawEndCard(c, p.end, p.style, 1 - (S.endUntil - performance.now()) / 1000 / (+p.end.duration || 2)); }
-      else drawOverlay(c, o, S.chunks, curLook(), p.style, p.hook);
+      else {
+        c.clearRect(0, 0, W, H);
+        S.boxes = drawItems(c, o, p.items, S.media, p.style, S.sel);
+        drawBadge(c, p.series, p.style);
+        drawOverlay(c, o, S.chunks, curLook(), p.style, p.hook, true);
+      }
       if (S.safe) drawSafeZones(c);
     }
   }
@@ -460,7 +508,7 @@ function shadowRing(r, c) { const s = []; for (let a = 0; a < 16; a++) { const x
 function hexA(hex, a) { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; }
 function esc(s) { return s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
 function togglePlay() {
-  const v = $("video");
+  const v = $("video"); ensurePreviewAudio();
   if (v.paused) { if (!S.segments.find(([a, b]) => v.currentTime >= a && v.currentTime < b)) v.currentTime = outToSrc(srcToOut(v.currentTime)); v.play(); }
   else v.pause();
 }
@@ -502,7 +550,14 @@ function fillLook() {
     box.appendChild(d);
   }
   fontOptions($("font"), st.font);
-  for (const k of ["textColor", "accentColor", "boxColor", "position", "sizeScale", "zoom", "brightness"]) $(k).value = st[k] ?? { position: 68, sizeScale: 1, zoom: 1, brightness: 0 }[k];
+  for (const k of ["textColor", "accentColor", "boxColor", "position", "sizeScale", "zoom", "brightness", "contrast", "saturation", "warmth"]) $(k).value = st[k] ?? { position: 68, sizeScale: 1, zoom: 1, brightness: 0, contrast: 1, saturation: 1, warmth: 0 }[k];
+  $("filters").innerHTML = "";
+  for (const f of FILTERS) {
+    const b = document.createElement("button"); b.className = "chip" + ((st.filter || "original") === f.id ? " active" : ""); b.textContent = f.name;
+    b.onclick = () => { Object.assign(st, f.v, { filter: f.id }); fillLook(); save(); };
+    $("filters").appendChild(b);
+  }
+  fillCopyFrom();
   $("subOn").checked = st.subtitles !== false;
   $("jumpZoom").value = st.jumpZoom || "aus";
   $("safeOn").checked = !!S.safe;
@@ -516,7 +571,7 @@ function bindLook() {
   $("endDur").onchange = (e) => { endOf().duration = +e.target.value; save(); };
   $("endPreview").onclick = () => { S.endUntil = performance.now() + (+endOf().duration || 2) * 1000; $("video").pause(); };
   for (const k of ["textColor", "accentColor", "boxColor", "font"]) $(k).oninput = (e) => { st()[k] = e.target.value; fillLook(); save(); };
-  for (const k of ["position", "sizeScale", "zoom", "brightness"]) $(k).oninput = (e) => { st()[k] = +e.target.value; save(); };
+  for (const k of ["position", "sizeScale", "zoom", "brightness", "contrast", "saturation", "warmth"]) $(k).oninput = (e) => { st()[k] = +e.target.value; save(); };
   $("subOn").onchange = (e) => { st().subtitles = e.target.checked; save(); };
   $("hookText").oninput = (e) => { S.project.hook.text = e.target.value; save(); };
   $("hookDur").onchange = (e) => { S.project.hook.duration = +e.target.value; save(); };
@@ -539,9 +594,419 @@ function fillHook() {
   $("hookIdeas").innerHTML = "";
 }
 function showTab(name) {
+  $("ov").classList.toggle("drag", name === "extras");
+  if (name === "export") drawCoverSoon();
   document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
   document.querySelectorAll(".tab").forEach(t => t.classList.toggle("hidden", t.id !== "tab-" + name));
 }
+// ------------------------------------------------------------ Teil 2: Felder, Versionen, Serie
+function ensureFields(p) {
+  const st = p.style;
+  for (const [k, v] of Object.entries({ contrast: 1, saturation: 1, warmth: 0, sepia: 0, filter: "original", brightness: 0 })) if (st[k] === undefined) st[k] = v;
+  p.items = p.items || []; p.sfx = p.sfx || [];
+  p.music = { src: "", vol: 0.25, duck: true, offset: 0, voice: 1, ...(p.music || {}) };
+  p.series = { name: "", part: 0, show: false, ...(p.series || {}) };
+  p.cover = { t: 0.1, title: "", sub: "", font: "", size: 1, color: st.textColor, barColor: st.boxColor, bar: true, pos: 50, dark: 0.15, upper: false, grid: true, ...(p.cover || {}) };
+}
+const clone = (o) => JSON.parse(JSON.stringify(o));
+function copyStyle(from, to) {
+  to.style = clone(from.style); to.look = from.look;
+  if (from.end) to.end = clone(from.end);
+  to.music = clone(from.music);
+  to.hook = { ...to.hook, duration: from.hook.duration, position: from.hook.position, uppercase: from.hook.uppercase };
+  to.series = { ...clone(from.series), part: to.series.part || from.series.part };
+  to.cover = { ...clone(from.cover), title: to.cover.title, sub: to.cover.sub, t: to.cover.t };
+}
+async function fillCopyFrom() {
+  const sel = $("copyFrom"), list = (await allProjects()).filter(o => !S.project || o.id !== S.project.id).sort((a, b) => b.created - a.created);
+  sel.innerHTML = `<option value="">anderes Reel wählen …</option>` + list.map(o => `<option value="${o.id}">${esc(o.name)}</option>`).join("");
+}
+async function copyStyleFrom() {
+  const id = $("copyFrom").value; if (!id) { toast("Wähle zuerst ein Reel aus der Liste."); return; }
+  const from = await getProject(id); ensureFields(from);
+  copyStyle(from, S.project); rebuildChunks(); S.segVersion++;
+  fillLook(); fillHook(); fillExtras(); fillSeries(); fillCover(); save(); S.pa && (S.pa.key = null);
+  toast(`Stil von „${from.name}“ übernommen.`);
+}
+async function duplicate(id) {
+  const p = await getProject(id); ensureFields(p);
+  const n = clone(p);
+  n.id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  n.srcKey = srcKey(p); n.created = Date.now(); n.rendered = false; delete n.renderedAt;
+  const base = p.name.replace(/ \(Version \d+\)$/, "");
+  const count = (await allProjects()).filter(o => o.name.startsWith(base)).length;
+  n.name = `${base} (Version ${count + 1})`;
+  await putProject(n); return n;
+}
+async function newVersion() { await saveNow(); const n = await duplicate(S.project.id); toast(`„${n.name}“ ist offen. Das Original bleibt, wie es war.`); openProject(n.id); }
+function fillSeries() {
+  const s = S.project.series;
+  $("serName").value = s.name || ""; $("serPart").value = s.part || ""; $("serShow").checked = !!s.show;
+}
+async function nextPart() {
+  await saveNow();
+  const s = S.project.series; if (!s.part) { s.part = 1; fillSeries(); await saveNow(); }
+  await kvPut("template", { from: S.project.id, part: (+s.part || 1) + 1 });
+  home(); window.scrollTo(0, 0);
+}
+
+// ------------------------------------------------------------ Teil 2: Licht & Farbe automatisch
+async function grabFrames(times, w = 72, h = 128) {
+  const v = document.createElement("video"); v.muted = true; v.playsInline = true; v.src = S.srcUrl;
+  await new Promise(r => { v.onloadeddata = r; v.onerror = r; setTimeout(r, 4000); });
+  const c = document.createElement("canvas"); c.width = w; c.height = h; const x = c.getContext("2d", { willReadFrequently: true });
+  const out = [];
+  for (const t of times) {
+    v.currentTime = t; await new Promise(r => { v.onseeked = r; setTimeout(r, 2500); });
+    x.drawImage(v, 0, 0, w, h); out.push(x.getImageData(0, 0, w, h));
+  }
+  v.removeAttribute("src"); v.load();
+  return out;
+}
+async function autoLight() {
+  const b = $("btnAutoLight"); b.disabled = true; b.textContent = "Ich schaue mir das Bild an …";
+  try {
+    const d = S.project.duration || 10;
+    const frames = await grabFrames([0.15, 0.35, 0.55, 0.75, 0.9].map(f => f * d));
+    Object.assign(S.project.style, analyzeLight(frames), { filter: "auto" });
+    fillLook(); save(); toast("Licht & Farbe angepasst. Du kannst die Regler noch feiner stellen.");
+  } catch (e) { toast("Das Bild konnte ich nicht auswerten."); }
+  b.disabled = false; b.textContent = "✨ Licht & Farbe automatisch";
+}
+
+// ------------------------------------------------------------ Teil 2: Vorschau-Ton (Musik & Geräusche)
+async function musicBuffer(ctx, src) {
+  if (!src) return null;
+  if (src.startsWith("built:")) return makeMusic(ctx, src.slice(6));
+  if (src.startsWith("lib:")) { const blob = await getBlob(src); if (!blob) return null; return await ctx.decodeAudioData(await blob.arrayBuffer()); }
+  return null;
+}
+async function sfxBuffer(ctx, kind, cache) {
+  if (cache && cache.has(kind)) return cache.get(kind);
+  let b;
+  if (kind.startsWith("lib:")) { const blob = await getBlob(kind); b = blob ? await ctx.decodeAudioData(await blob.arrayBuffer()) : null; }
+  else b = makeSfx(ctx, kind);
+  cache && cache.set(kind, b); return b;
+}
+function ensurePreviewAudio() {
+  if (!S.pa) {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const el = new Audio(); el.loop = true; el.preload = "auto"; el.playsInline = true;
+    const gain = ctx.createGain(); gain.gain.value = 0;
+    try { ctx.createMediaElementSource(el).connect(gain).connect(ctx.destination); } catch {}
+    S.pa = { ctx, el, gain, key: null, sfx: new Map(), url: null };
+  }
+  S.pa.ctx.resume().catch(() => {});
+  setPreviewMusic();
+}
+async function setPreviewMusic() {
+  const pa = S.pa, m = S.project && S.project.music; if (!pa || !m) return;
+  if (pa.key === m.src) return; pa.key = m.src;
+  pa.el.pause(); if (pa.url) { URL.revokeObjectURL(pa.url); pa.url = null; }
+  if (!m.src) { pa.el.removeAttribute("src"); return; }
+  let blob = null;
+  if (m.src.startsWith("built:")) blob = wavBlob(makeMusic(pa.ctx, m.src.slice(6)));
+  else blob = await getBlob(m.src);
+  if (!blob || pa.key !== m.src) return;
+  pa.url = URL.createObjectURL(blob); pa.el.src = pa.url;
+}
+function previewAudio(o, playing) {
+  const pa = S.pa, p = S.project; if (!pa) return;
+  const m = p.music, el = pa.el;
+  if (m.src && el.src) {
+    if (playing) {
+      const d = el.duration || 0, want = d ? (o + (+m.offset || 0)) % d : 0;
+      if (el.paused) { if (d) el.currentTime = want; el.play().catch(() => {}); }
+      else if (d && Math.abs(el.currentTime - want) > 0.4) el.currentTime = want;
+      const words = S.outWords || [];
+      const target = (+m.vol) * (m.duck && speakingAt(words, o) ? 0.35 : 1);
+      pa.gain.gain.setTargetAtTime(target, pa.ctx.currentTime, 0.08);
+    } else if (!el.paused) el.pause();
+  } else if (!el.paused) el.pause();
+  // Geräusche auslösen, wenn die Wiedergabe über ihre Stelle läuft
+  const prev = S.prevO ?? o; S.prevO = o;
+  if (playing && o > prev && o - prev < 0.5) {
+    for (const s of p.sfx) if (s.t > prev && s.t <= o) {
+      sfxBuffer(pa.ctx, s.kind, pa.sfx).then(b => {
+        if (!b) return; const n = pa.ctx.createBufferSource(); n.buffer = b; const g = pa.ctx.createGain(); g.gain.value = s.vol ?? 0.8;
+        n.connect(g).connect(pa.ctx.destination); n.start();
+      });
+    }
+  }
+}
+
+// ------------------------------------------------------------ Teil 2: Extras-Tab
+const EMOJIS = ["😍","😂","🥹","😮","🤯","🤔","🙈","😅","🔥","✨","💡","💯","❤️","🫶","🙌","💪","👀","👇","👉","👆","✅","❌","⚠️","📌","⭐️","🎉","🌸","🧠","💬","📣","⏰","💸","☕️","🌿","💄","📈"];
+const QUICK = ["TIPP", "NEU", "Speichern!", "Teilen ↗", "👇 Link in Bio", "Fehler!", "Wusstest du?"];
+const nowOut = () => srcToOut($("video").currentTime);
+const uid = () => Math.random().toString(36).slice(2, 9);
+async function loadPreviewMedia() {
+  const p = S.project, lib = await libList();
+  const need = new Map();
+  for (const it of p.items) if (it.lib && !S.media.has(it.lib)) {
+    const meta = lib.find(x => "lib:" + x.id === it.lib); const blob = await getBlob(it.lib);
+    if (blob) need.set(it.lib, { blob, kind: meta ? meta.kind : it.kind });
+  }
+  if (!need.size) return;
+  const { media, dispose } = await loadMedia(need);
+  for (const [k, el] of media) S.media.set(k, el);
+  S.mediaDispose.push(dispose); S.mediaVer++;
+}
+async function fillExtras() {
+  const p = S.project, m = p.music, lib = await libList();
+  const songs = lib.filter(x => x.kind === "audio");
+  $("musicSel").innerHTML = `<option value="">Keine Musik</option>` + MUSIC.map(x => `<option value="built:${x.id}">${x.name}</option>`).join("") +
+    songs.map(x => `<option value="lib:${x.id}">${esc(x.name)}</option>`).join("");
+  $("musicSel").value = m.src || "";
+  $("musicVol").value = m.vol; $("voiceVol").value = m.voice ?? 1; $("musicOffset").value = m.offset || 0; $("musicDuck").checked = m.duck !== false;
+  $("sfxBtns").innerHTML = "";
+  for (const x of [...SFX, ...songs.filter(s => s.sfx).map(s => ({ id: "lib:" + s.id, name: s.name }))]) {
+    const b = document.createElement("button"); b.className = "chip"; b.textContent = "＋ " + x.name;
+    b.onclick = () => addSfx(x.id, x.name); $("sfxBtns").appendChild(b);
+  }
+  // Meine Medien
+  const vis = lib.filter(x => x.kind !== "audio").slice(-24).reverse();
+  $("libList").innerHTML = vis.length ? "" : "";
+  for (const x of vis) {
+    const c = document.createElement("span"); c.className = "chip";
+    c.innerHTML = `<span>${x.kind === "bild" ? "🖼" : x.kind === "gif" ? "GIF" : "🎬"} </span><span class="n"></span><button class="x" title="Aus Meine Medien löschen" style="padding:0 4px;background:none;border:none;color:inherit">✕</button>`;
+    c.querySelector(".n").textContent = x.name.slice(0, 22);
+    c.onclick = () => insertLib(x);
+    c.querySelector(".x").onclick = async (e) => { e.stopPropagation(); if (p.items.some(i => i.lib === "lib:" + x.id)) { toast("Wird in diesem Reel noch benutzt."); return; } await libRemove(x.id); fillExtras(); };
+    $("libList").appendChild(c);
+  }
+  if (vis.length) $("libList").insertAdjacentHTML("afterbegin", `<span class="hint" style="width:100%">Meine Medien (antippen = nochmal einfügen):</span>`);
+  $("emojis").innerHTML = "";
+  for (const e of EMOJIS) { const b = document.createElement("button"); b.textContent = e; b.onclick = () => addItem({ kind: "emoji", emoji: e, size: 0.2, dur: 2, x: 0.5, y: 0.38 }); $("emojis").appendChild(b); }
+  $("stickerQuick").innerHTML = "";
+  for (const q of QUICK) { const b = document.createElement("button"); b.className = "chip"; b.textContent = q; b.onclick = () => addItem({ kind: "text", text: q, size: 0.07, dur: 2.5, x: 0.5, y: 0.3 }); $("stickerQuick").appendChild(b); }
+  $("gifHint").innerHTML = S.settings.giphyKey ? "GIFs von GIPHY. Sie erscheinen als kleines Fenster im Bild." : "Für die GIF-Suche brauchst du einen kostenlosen GIPHY-Schlüssel (developers.giphy.com). Trag ihn unter „Einstellungen“ ein.";
+  renderItemList(); renderSfxList();
+}
+function bindExtras() {
+  const m = () => S.project.music;
+  $("musicSel").onchange = (e) => { m().src = e.target.value; save(); if (S.pa) setPreviewMusic(); };
+  $("musicVol").oninput = (e) => { m().vol = +e.target.value; save(); };
+  $("voiceVol").oninput = (e) => { m().voice = +e.target.value; save(); };
+  $("musicOffset").oninput = (e) => { m().offset = +e.target.value; save(); };
+  $("musicDuck").onchange = (e) => { m().duck = e.target.checked; save(); };
+  $("musicFile").onchange = async (e) => {
+    const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+    try {
+      const ctx = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 44100, 44100);
+      await ctx.decodeAudioData(await f.arrayBuffer());
+    } catch { toast("Diesen Song kann ich nicht lesen (geschützt oder falsches Format). Nimm z. B. eine MP3.", 7000); return; }
+    const x = await addToLib(f, "audio", f.name.replace(/\.[^.]+$/, ""));
+    m().src = "lib:" + x.id; save(); await fillExtras(); if (S.pa) setPreviewMusic(); toast("Song hinzugefügt.");
+  };
+  $("sfxFile").onchange = async (e) => {
+    const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+    const x = await addToLib(f, "audio", f.name.replace(/\.[^.]+$/, ""));
+    const list = await libList(); const it = list.find(l => l.id === x.id); it.sfx = true; await kvPut("library", list);
+    addSfx("lib:" + x.id, it.name); fillExtras();
+  };
+  $("brollFile").onchange = async (e) => {
+    const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+    const kind = f.type.startsWith("image") ? "bild" : "broll";
+    const x = await addToLib(f, kind, f.name.replace(/\.[^.]+$/, ""));
+    await insertLib(x); fillExtras();
+  };
+  for (const [id, k] of [["serName", "name"], ["serPart", "part"]]) $(id).oninput = (e) => { S.project.series[k] = k === "part" ? +e.target.value || 0 : e.target.value; save(); };
+  $("serShow").onchange = (e) => { S.project.series.show = e.target.checked; if (e.target.checked && !S.project.series.part) { S.project.series.part = 1; fillSeries(); } save(); };
+  $("gifQ").onkeydown = (e) => { if (e.key === "Enter") gifSearch(); };
+  $("stickerText").onkeydown = (e) => { if (e.key === "Enter") addTextSticker(); };
+  setupDrag();
+}
+async function insertLib(x) {
+  const lib = "lib:" + x.id;
+  let dur = 3;
+  if (x.kind === "broll") { const blob = await getBlob(lib); dur = Math.min(5, Math.max(1, (await probeDuration(blob)) || 3)); }
+  const it = x.kind === "gif" ? { kind: "gif", lib, size: 0.5, dur: 2.5, x: 0.5, y: 0.4, full: false }
+    : x.kind === "bild" ? { kind: "bild", lib, mime: x.mime, size: 0.6, dur: 3, x: 0.5, y: 0.42, full: !/png|webp|gif/.test(x.mime || "") }
+    : { kind: "broll", lib, size: 0.55, dur: +dur.toFixed(1), x: 0.5, y: 0.4, full: true };
+  await addItem(it);
+}
+async function addItem(it) {
+  it.uid = uid(); it.start = +nowOut().toFixed(2);
+  S.project.items.push(it); S.sel = it.uid;
+  if (it.lib) await loadPreviewMedia();
+  renderItemList(); save();
+  toast("Eingefügt bei " + fmt(it.start) + ". In der Vorschau kannst du es verschieben.");
+}
+function addTextSticker() { const t = $("stickerText").value.trim(); if (!t) return; addItem({ kind: "text", text: t, size: 0.07, dur: 2.5, x: 0.5, y: 0.3 }); $("stickerText").value = ""; }
+function itemLabel(it) {
+  return it.kind === "emoji" ? it.emoji + " Emoji" : it.kind === "text" ? "„" + it.text + "“" : it.kind === "gif" ? "GIF" : it.kind === "bild" ? "🖼 Bild" : "🎬 Video";
+}
+function renderItemList() {
+  const box = $("itemList"), items = [...S.project.items].sort((a, b) => a.start - b.start);
+  box.innerHTML = items.length ? "" : `<p class="hint">Noch nichts eingefügt.</p>`;
+  for (const it of items) {
+    const d = document.createElement("div"); d.className = "item" + (S.sel === it.uid ? " sel" : "");
+    const media = it.kind === "broll" || it.kind === "bild" || it.kind === "gif";
+    d.innerHTML = `<b></b><span class="mono">ab ${fmt(it.start)}</span><button class="ghost" data-a="here">hierher</button>
+      <select data-a="dur">${[1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10, 15].map(x => `<option value="${x}">${String(x).replace(".", ",")} s</option>`).join("")}<option value="999">bis zum Ende</option></select>
+      ${media ? `<select data-a="full"><option value="1">Vollbild</option><option value="0">Fenster</option></select>` : ""}
+      <input type="range" data-a="size" min="0.04" max="1" step="0.01" title="Größe">
+      <button class="ghost" data-a="del">✕</button>`;
+    d.querySelector("b").textContent = itemLabel(it);
+    const dur = d.querySelector('[data-a=dur]'); dur.value = String(it.dur >= 999 ? 999 : it.dur);
+    if (![...dur.options].some(o => o.selected)) { dur.insertAdjacentHTML("afterbegin", `<option value="${it.dur}">${String(it.dur).replace(".", ",")} s</option>`); dur.value = String(it.dur); }
+    dur.onchange = (e) => { it.dur = +e.target.value; save(); };
+    const full = d.querySelector('[data-a=full]'); if (full) { full.value = it.full ? "1" : "0"; full.onchange = (e) => { it.full = e.target.value === "1"; save(); }; }
+    const size = d.querySelector('[data-a=size]'); size.value = it.size || 0.2; size.oninput = (e) => { it.size = +e.target.value; save(); };
+    d.querySelector('[data-a=here]').onclick = (e) => { e.stopPropagation(); it.start = +nowOut().toFixed(2); renderItemList(); save(); };
+    d.querySelector('[data-a=del]').onclick = (e) => { e.stopPropagation(); S.project.items = S.project.items.filter(x => x !== it); if (S.sel === it.uid) S.sel = null; renderItemList(); save(); };
+    d.onclick = (e) => { if (e.target.closest("select,input,button")) return; S.sel = it.uid; $("video").currentTime = outToSrc(it.start + 0.05); renderItemList(); };
+    box.appendChild(d);
+  }
+}
+function addSfx(kind, name) {
+  S.project.sfx.push({ uid: uid(), kind, name, t: +nowOut().toFixed(2), vol: 0.8 });
+  renderSfxList(); save(); toast(`${name} bei ${fmt(nowOut())} eingefügt.`);
+}
+function whooshCuts() {
+  const p = S.project; p.sfx = p.sfx.filter(s => !s.auto);
+  let off = 0; S.segments.forEach(([a, b], i) => { if (i > 0) p.sfx.push({ uid: uid(), kind: "whoosh", name: "Whoosh", t: Math.max(0, +(off - 0.12).toFixed(2)), vol: 0.45, auto: true }); off += b - a; });
+  renderSfxList(); save(); toast(`${S.segments.length - 1} Whoosh-Geräusche an den Schnitten eingefügt.`);
+}
+function renderSfxList() {
+  const box = $("sfxList"), list = [...S.project.sfx].sort((a, b) => a.t - b.t);
+  box.innerHTML = "";
+  const autos = list.filter(s => s.auto), rest = list.filter(s => !s.auto);
+  if (autos.length) {
+    const d = document.createElement("div"); d.className = "item";
+    d.innerHTML = `<b>Whoosh an ${autos.length} Schnitten</b><input type="range" min="0" max="1.5" step="0.05" title="Lautstärke"><button class="ghost">✕</button>`;
+    d.querySelector("input").value = autos[0].vol; d.querySelector("input").oninput = (e) => { autos.forEach(s => s.vol = +e.target.value); save(); };
+    d.querySelector("button").onclick = () => { S.project.sfx = S.project.sfx.filter(s => !s.auto); renderSfxList(); save(); };
+    box.appendChild(d);
+  }
+  for (const s of rest) {
+    const d = document.createElement("div"); d.className = "item";
+    d.innerHTML = `<b></b><span class="mono">bei ${fmt(s.t)}</span><button class="ghost" data-a="here">hierher</button><input type="range" min="0" max="1.5" step="0.05" title="Lautstärke"><button class="ghost" data-a="del">✕</button>`;
+    d.querySelector("b").textContent = "🔊 " + s.name;
+    d.querySelector("input").value = s.vol; d.querySelector("input").oninput = (e) => { s.vol = +e.target.value; save(); };
+    d.querySelector("[data-a=here]").onclick = () => { s.t = +nowOut().toFixed(2); renderSfxList(); save(); };
+    d.querySelector("[data-a=del]").onclick = () => { S.project.sfx = S.project.sfx.filter(x => x !== s); renderSfxList(); save(); };
+    box.appendChild(d);
+  }
+}
+function setupDrag() {
+  const cv = $("ov"); let drag = null;
+  const pt = (e) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * H]; };
+  cv.onpointerdown = (e) => {
+    const [x, y] = pt(e), boxes = S.boxes || [];
+    const hit = [...boxes].reverse().find(b => x >= b.x - 20 && x <= b.x + b.w + 20 && y >= b.y - 20 && y <= b.y + b.h + 20);
+    if (!hit) { S.sel = null; renderItemList(); return; }
+    const it = S.project.items.find(i => i.uid === hit.uid); if (!it) return;
+    S.sel = it.uid; renderItemList();
+    drag = { it, dx: (it.x ?? 0.5) * W - x, dy: (it.y ?? 0.4) * H - y };
+    cv.setPointerCapture(e.pointerId); e.preventDefault();
+  };
+  cv.onpointermove = (e) => {
+    if (!drag) return; const [x, y] = pt(e);
+    drag.it.x = Math.max(0, Math.min(1, (x + drag.dx) / W)); drag.it.y = Math.max(0, Math.min(1, (y + drag.dy) / H));
+  };
+  cv.onpointerup = cv.onpointercancel = () => { if (drag) { drag = null; save(); } };
+}
+async function gifSearch() {
+  const q = $("gifQ").value.trim(); if (!q) return;
+  if (!S.settings.giphyKey) { toast("Trag zuerst deinen GIPHY-Schlüssel unter „Einstellungen“ ein.", 6000); return; }
+  $("gifs").innerHTML = `<p class="hint">Suche …</p>`;
+  try {
+    const r = await fetch(`https://api.giphy.com/v1/gifs/search?api_key=${encodeURIComponent(S.settings.giphyKey)}&q=${encodeURIComponent(q)}&limit=18&rating=g&lang=de`);
+    if (!r.ok) throw new Error(r.status === 401 || r.status === 403 ? "Der GIPHY-Schlüssel stimmt nicht." : "GIPHY antwortet nicht.");
+    const data = (await r.json()).data || [];
+    $("gifs").innerHTML = data.length ? "" : `<p class="hint">Nichts gefunden.</p>`;
+    for (const g of data) {
+      const im = document.createElement("img"); im.src = g.images.fixed_width_small?.url || g.images.fixed_width.url; im.alt = g.title || "GIF"; im.loading = "lazy";
+      im.onclick = async () => {
+        try {
+          toast("GIF wird geladen …");
+          const url = g.images.fixed_width?.mp4 || g.images.original?.mp4;
+          const blob = await (await fetch(url)).blob();
+          const x = await addToLib(blob, "gif", (g.title || q).slice(0, 30));
+          await insertLib(x); fillExtras();
+        } catch { toast("Dieses GIF konnte ich nicht laden."); }
+      };
+      $("gifs").appendChild(im);
+    }
+  } catch (e) { $("gifs").innerHTML = ""; toast(e.message, 6000); }
+}
+
+// ------------------------------------------------------------ Teil 2: Cover gestalten
+function fillCover() {
+  const c = S.project.cover;
+  fontOptions($("cvFont"), c.font, true);
+  for (const [id, k] of [["cvTitle", "title"], ["cvSub", "sub"], ["cvColor", "color"], ["cvBarColor", "barColor"], ["cvPos", "pos"], ["cvDark", "dark"], ["cvSize", "size"]]) $(id).value = c[k] ?? "";
+  $("cvT").value = c.t ?? 0.1; $("cvBar").checked = !!c.bar; $("cvUpper").checked = !!c.upper; $("cvGrid").checked = c.grid !== false;
+  $("dlCover2").classList.add("hidden");
+}
+function bindCover() {
+  const c = () => S.project.cover;
+  const map = [["cvTitle", "title"], ["cvSub", "sub"], ["cvColor", "color"], ["cvBarColor", "barColor"], ["cvFont", "font"]];
+  for (const [id, k] of map) $(id).oninput = (e) => { c()[k] = e.target.value; save(); drawCoverSoon(); };
+  for (const [id, k] of [["cvPos", "pos"], ["cvDark", "dark"], ["cvSize", "size"], ["cvT", "t"]]) $(id).oninput = (e) => { c()[k] = +e.target.value; save(); drawCoverSoon(); };
+  for (const [id, k] of [["cvBar", "bar"], ["cvUpper", "upper"], ["cvGrid", "grid"]]) $(id).onchange = (e) => { c()[k] = e.target.checked; save(); drawCoverSoon(); };
+}
+let cvTimer = null;
+function drawCoverSoon() { clearTimeout(cvTimer); cvTimer = setTimeout(() => drawCover($("cvCanvas"), true), 80); }
+async function coverFrame() {
+  if (!S.cvV || S.cvV._src !== S.srcUrl) {
+    S.cvV = document.createElement("video"); S.cvV.muted = true; S.cvV.playsInline = true; S.cvV.preload = "auto"; S.cvV.src = S.srcUrl; S.cvV._src = S.srcUrl;
+    await new Promise(r => { S.cvV.onloadeddata = r; setTimeout(r, 4000); });
+  }
+  const v = S.cvV, t = outToSrc((S.project.cover.t ?? 0.1) * (S.outLen || 1));
+  if (Math.abs(v.currentTime - t) > 0.04) { v.currentTime = t; await new Promise(r => { v.onseeked = r; setTimeout(r, 2500); }); }
+  return v;
+}
+async function drawCover(cv, preview) {
+  const p = S.project, c = p.cover, st = p.style, ctx = cv.getContext("2d");
+  const v = await coverFrame();
+  ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
+  drawFiltered(ctx, v, +st.zoom || 1, st);
+  if (c.dark) { ctx.fillStyle = `rgba(0,0,0,${c.dark})`; ctx.fillRect(0, 0, W, H); }
+  const title = (c.upper ? (c.title || "").toUpperCase() : c.title || "").trim(), sub = (c.sub || "").trim();
+  const font = c.font || st.hookFont || st.font, size = 96 * (+c.size || 1);
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  const lines = [];
+  ctx.font = `800 ${size}px "${font}", "Helvetica Neue", Arial, sans-serif`;
+  for (const para of title.split("\n")) {
+    let cur = "";
+    for (const w of para.split(/\s+/).filter(Boolean)) { const t = cur ? cur + " " + w : w; if (ctx.measureText(t).width > W - 200 && cur) { lines.push(cur); cur = w; } else cur = t; }
+    if (cur) lines.push(cur);
+  }
+  const lh = size * 1.22, subH = sub ? 90 : 0, total = lines.length * lh + subH;
+  let y = H * (c.pos || 50) / 100 - total / 2 + lh / 2;
+  for (const l of lines) {
+    const w = ctx.measureText(l).width;
+    if (c.bar) { ctx.fillStyle = c.barColor || st.boxColor; ctx.fillRect(W / 2 - w / 2 - 30, y - lh / 2, w + 60, lh); }
+    ctx.fillStyle = c.color || st.textColor; ctx.fillText(l, W / 2, y + size * 0.04); y += lh;
+  }
+  if (sub) {
+    ctx.font = `600 52px "${font}", "Helvetica Neue", Arial, sans-serif`;
+    const w = ctx.measureText(sub).width + 70;
+    ctx.fillStyle = st.accentColor; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(W / 2 - w / 2, y - 10, w, 84, 42) : ctx.rect(W / 2 - w / 2, y - 10, w, 84); ctx.fill();
+    ctx.fillStyle = st.boxColor; ctx.fillText(sub, W / 2, y + 33);
+  }
+  if (preview && c.grid !== false) { // Profil-Ausschnitt 3:4
+    const gh = W * 4 / 3, gy = (H - gh) / 2;
+    ctx.fillStyle = "rgba(0,0,0,0.45)"; ctx.fillRect(0, 0, W, gy); ctx.fillRect(0, gy + gh, W, H - gy - gh);
+    ctx.strokeStyle = "rgba(255,255,255,0.8)"; ctx.lineWidth = 4; ctx.setLineDash([16, 10]); ctx.strokeRect(2, gy, W - 4, gh); ctx.setLineDash([]);
+  }
+}
+async function saveCover() {
+  await document.fonts.load(`800 60px "${S.project.cover.font || S.project.style.font}"`).catch(() => {});
+  const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+  await drawCover(cv, false);
+  const blob = await new Promise(r => cv.toBlob(r, "image/jpeg", 0.93));
+  await putBlob(S.project.id + ":cover", blob);
+  const file = new File([blob], `${S.project.name}-cover.jpg`, { type: "image/jpeg" });
+  const a = $("dlCover2"); if (a.href) URL.revokeObjectURL(a.href);
+  a.href = URL.createObjectURL(blob); a.download = file.name; a.classList.remove("hidden");
+  try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file] }); return; } } catch (e) { if (e.name === "AbortError") return; }
+  toast("Cover ist fertig. Tippe auf „Herunterladen“.");
+}
+
 // ------------------------------------------------------------ KI (Claude, optional)
 let sdkP = null;
 async function claude() {
@@ -610,8 +1075,20 @@ async function render() {
     await saveNow();
     await document.fonts.load(`800 60px "${S.project.style.font}"`).catch(() => {});
     const p = S.project;
+    $("renderMsg").textContent = "Musik und Material werden vorbereitet …";
+    const lib = await libList(), mediaBlobs = new Map();
+    for (const it of p.items) if (it.lib && !mediaBlobs.has(it.lib)) {
+      const b = await getBlob(it.lib); const meta = lib.find(x => "lib:" + x.id === it.lib);
+      if (b) mediaBlobs.set(it.lib, { blob: b, kind: meta ? meta.kind : it.kind });
+    }
+    const cache = new Map(), sfx = [];
+    for (const s of p.sfx) { const b = await sfxBuffer(audioCtx, s.kind, cache); if (b) sfx.push({ t: s.t, buffer: b, vol: s.vol }); }
+    let music = null; try { music = await musicBuffer(audioCtx, p.music.src); } catch { toast("Der Song konnte nicht geladen werden, das Reel wird ohne Musik erstellt.", 6000); }
+    $("renderMsg").textContent = "Reel wird erstellt … bitte Seite offen und Bildschirm an lassen.";
     const blob = await renderReel({
-      blob: await getBlob(p.id + ":src"), segments: S.segments, words: p.words, look: curLook(), style: p.style, hook: p.hook, end: p.end,
+      items: p.items, mediaBlobs, series: p.series,
+      audio: { voice: p.music.voice ?? 1, music, musicVol: p.music.vol, musicOffset: p.music.offset || 0, duck: p.music.duck !== false, sfx },
+      blob: await getBlob(srcKey(p)), segments: S.segments, words: p.words, look: curLook(), style: p.style, hook: p.hook, end: p.end,
       audioCtx, onProgress: (x) => { $("renderBar").style.width = Math.round(x * 100) + "%"; },
     });
     await putBlob(p.id + ":reel", blob);
@@ -649,7 +1126,7 @@ async function cover() {
 }
 
 // ------------------------------------------------------------ Einstellungen
-const SKEYS = ["dictionary", "appName", "brand", "textColor", "accentColor", "boxColor", "hookBg", "hookText", "font", "whisperModel", "captionExamples"];
+const SKEYS = ["giphyKey", "dictionary", "appName", "brand", "textColor", "accentColor", "boxColor", "hookBg", "hookText", "font", "whisperModel", "captionExamples"];
 function openSettings() {
   fontOptions($("s_font"), S.settings.font);
   for (const k of SKEYS) if (k !== "font") $("s_" + k).value = S.settings[k] || "";
@@ -670,10 +1147,10 @@ async function saveSettings() {
 
 // ------------------------------------------------------------ Los geht's
 async function _debugWords(id, words) { const p = await getProject(id); p.words = words; p.status = "bereit"; await putProject(p); openProject(id); }
-window.App = { dictNow, setBoard, retry, _debugWords, home, openSettings, closeSettings, saveSettings, togglePlay, resetCuts, kiHooks, kiCaption, copyCaption, render, cover, rename, shareReel };
+window.App = { autoLight, copyStyleFrom, whooshCuts, addTextSticker, gifSearch, saveCover, newVersion, nextPart, dictNow, setBoard, retry, _debugWords, home, openSettings, closeSettings, saveSettings, togglePlay, resetCuts, kiHooks, kiCaption, copyCaption, render, cover, rename, shareReel };
 (async function init() {
   try { await loadSettings(); } catch (e) { toast("Der Speicher im Browser ist nicht verfügbar (privates Surfen?)."); return; }
-  setupUpload(); setupScrub(); bindLook();
+  setupUpload(); setupScrub(); bindLook(); bindExtras(); bindCover();
   $("s_fontFile").onchange = (e) => e.target.files[0] && addFont(e.target.files[0]);
   document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => showTab(b.dataset.tab));
   document.querySelectorAll("#clickMode button").forEach(b => b.onclick = () => {

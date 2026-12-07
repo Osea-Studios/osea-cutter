@@ -53,8 +53,8 @@ function wrap(ctx, items, maxW) { // items: [{text, w}] -> Zeilen
 }
 
 // chunks = Ergebnis von chunkWords (vorberechnet), t = Zeit im fertigen Reel
-export function drawOverlay(ctx, t, chunks, look, style, hook) {
-  ctx.clearRect(0, 0, W, H);
+export function drawOverlay(ctx, t, chunks, look, style, hook, keep) {
+  if (!keep) ctx.clearRect(0, 0, W, H);
   const scale = +style.sizeScale || 1;
   ctx.textBaseline = "middle"; ctx.textAlign = "left"; ctx.lineJoin = "round";
 

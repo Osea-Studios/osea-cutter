@@ -168,3 +168,29 @@ button.small { padding: 6px 10px; font-size: 12px; min-height: 34px; justify-con
 .look .demo { height: auto; padding: 0; background: none; }
 .look .demo canvas { width: 100%; height: auto; display: block; border-radius: 8px; }
 #lookKats { margin: 0 0 10px; }
+
+/* ---------- Teil 2 */
+.tint { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: soft-light; }
+.phone canvas.drag { pointer-events: auto; touch-action: none; }
+.filebtn { display: inline-flex; align-items: center; justify-content: center; cursor: pointer; align-self: end; }
+.itemlist { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
+.item { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; background: #fff; font-size: 13px; }
+.item.sel { border-color: var(--brand); background: var(--brand-soft); }
+.item b { min-width: 90px; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item select, .item input[type=range] { width: auto; margin: 0; padding: 4px 6px; font-size: 13px; }
+.item input[type=range] { width: 90px; }
+.item button { padding: 5px 10px; font-size: 13px; }
+.emojis { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 4px; margin: 6px 0 10px; }
+.emojis button { font-size: 26px; padding: 4px; background: #fff; border: 1px solid var(--line); border-radius: 10px; line-height: 1.2; }
+.gifs { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; }
+.gifs img { width: 100%; height: 90px; object-fit: cover; border-radius: 8px; cursor: pointer; background: #ddd; }
+.lib { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.lib .chip { display: inline-flex; gap: 6px; align-items: center; }
+.coverdesign { display: grid; grid-template-columns: minmax(150px, 220px) 1fr; gap: 16px; align-items: start; }
+.coverdesign canvas { width: 100%; aspect-ratio: 9/16; border-radius: 14px; background: #000; }
+.banner { background: var(--brand); color: #fff; border-radius: 14px; padding: 14px 18px; margin-bottom: 16px; display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.banner button { background: #fff; color: var(--brand); }
+.proj .ser { display: inline-block; font-size: 11px; color: var(--brand); background: var(--brand-soft); border-radius: 99px; padding: 2px 8px; margin-top: 4px; }
+.proj .copy { border: none; background: none; color: var(--muted); padding: 4px 8px; }
+@media (max-width: 700px) { .coverdesign { grid-template-columns: 1fr; } .coverdesign canvas { max-width: 240px; } }
+.filebtn input { display: none !important; }

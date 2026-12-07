@@ -43,6 +43,7 @@
     <div class="modes" id="modes"></div>
   </section>
 
+  <div class="banner hidden" id="tplBanner"></div>
   <section class="card">
     <h2>2. Video auswählen</h2>
     <label class="drop" id="drop">
@@ -79,6 +80,7 @@
     <div class="left">
       <div class="phone" id="phone">
         <video id="video" playsinline preload="auto"></video>
+        <div id="tint" class="tint"></div>
         <canvas id="ov" width="1080" height="1920"></canvas>
       </div>
       <div class="controls">
@@ -94,8 +96,9 @@
       <div class="tabs" id="tabs">
         <button data-tab="schnitt" class="active">1 · Schnitt</button>
         <button data-tab="look">2 · Look</button>
-        <button data-tab="hook">3 · Hook &amp; Caption</button>
-        <button data-tab="export">4 · Fertig</button>
+        <button data-tab="extras">3 · Extras</button>
+        <button data-tab="hook">4 · Hook &amp; Caption</button>
+        <button data-tab="export">5 · Fertig</button>
       </div>
 
       <!-- Schnitt -->
@@ -134,6 +137,9 @@
 
       <!-- Look -->
       <section class="tab hidden" id="tab-look">
+        <div class="tool-row"><span class="lbl">Stil übernehmen von:</span>
+          <select id="copyFrom"><option value="">anderes Reel wählen …</option></select>
+          <button class="ghost" onclick="App.copyStyleFrom()">Übernehmen</button></div>
         <h3>Untertitel-Stil</h3>
         <div class="row wrap" id="lookKats"></div>
         <div class="looks" id="looks"></div>
@@ -149,12 +155,58 @@
         <h3>Bild</h3>
         <div class="grid2">
           <label>Zoom <input type="range" id="zoom" min="1" max="1.4" step="0.02"></label>
-          <label>Helligkeit <input type="range" id="brightness" min="-0.15" max="0.2" step="0.01"></label>
           <label>Zoom-Sprünge bei jedem Schnitt
             <select id="jumpZoom"><option value="aus">aus</option><option value="sanft">sanft</option><option value="stark">stark</option></select></label>
           <label class="check"><input type="checkbox" id="safeOn"> Sicherheitszonen zeigen (nur Vorschau)</label>
         </div>
+        <h3>Licht &amp; Farbe</h3>
+        <div class="row wrap" id="filters"></div>
+        <div class="row"><button class="ghost" id="btnAutoLight" onclick="App.autoLight()">✨ Licht &amp; Farbe automatisch</button></div>
+        <div class="grid2">
+          <label>Helligkeit <input type="range" id="brightness" min="-0.15" max="0.2" step="0.01"></label>
+          <label>Kontrast <input type="range" id="contrast" min="0.7" max="1.4" step="0.01"></label>
+          <label>Sättigung <input type="range" id="saturation" min="0" max="1.6" step="0.02"></label>
+          <label>Wärme (kühl ↔ warm) <input type="range" id="warmth" min="-0.6" max="0.6" step="0.02"></label>
+        </div>
         <p class="hint">Tipp: Deine Markenfarben und Schriften stellst du einmal unter „Einstellungen“ ein, dann sind sie bei jedem neuen Reel schon da.</p>
+      </section>
+
+      <!-- Extras -->
+      <section class="tab hidden" id="tab-extras">
+        <p class="hint">Neues wird an der Stelle eingefügt, an der die Vorschau gerade steht. Sticker, Bilder und GIFs kannst du in der Vorschau mit dem Finger verschieben.</p>
+        <h3>Musik</h3>
+        <div class="grid2">
+          <label>Song <select id="musicSel"></select></label>
+          <label class="btn ghost filebtn">＋ Eigenen Song hinzufügen <input type="file" id="musicFile" accept="audio/*,.mp3,.m4a,.wav,.aac" hidden></label>
+          <label>Lautstärke Musik <input type="range" id="musicVol" min="0" max="1" step="0.02"></label>
+          <label>Lautstärke Stimme <input type="range" id="voiceVol" min="0.3" max="1.6" step="0.05"></label>
+          <label>Start im Song <input type="range" id="musicOffset" min="0" max="180" step="1"></label>
+          <label class="check"><input type="checkbox" id="musicDuck"> Musik leiser, wenn ich spreche</label>
+        </div>
+        <p class="hint">Songs aus Apple Music sind kopiergeschützt und lassen sich nicht laden. Nimm eigene MP3-Dateien, die eingebaute Musik, oder füge Instagram-Musik später direkt in Instagram hinzu. Die Stimm-Lautstärke hörst du im fertigen Reel.</p>
+
+        <h3>Geräusche</h3>
+        <div class="row wrap" id="sfxBtns"></div>
+        <div class="row">
+          <button class="ghost" onclick="App.whooshCuts()">Whoosh bei jedem Schnitt</button>
+          <label class="btn ghost filebtn">＋ Eigenes Geräusch <input type="file" id="sfxFile" accept="audio/*" hidden></label>
+        </div>
+        <div id="sfxList" class="itemlist"></div>
+
+        <h3>Eigenes Material (B-Roll &amp; Bilder)</h3>
+        <label class="btn ghost filebtn">＋ Video oder Bild einfügen <input type="file" id="brollFile" accept="video/*,image/*" hidden></label>
+        <div id="libList" class="lib"></div>
+
+        <h3>Sticker, Emojis &amp; GIFs</h3>
+        <div class="emojis" id="emojis"></div>
+        <div class="row"><input id="stickerText" placeholder="Text-Sticker, z. B. TIPP"><button class="ghost" onclick="App.addTextSticker()">Einfügen</button></div>
+        <div class="row wrap" id="stickerQuick"></div>
+        <div class="row"><input id="gifQ" placeholder="GIF suchen, z. B. wow"><button class="ghost" onclick="App.gifSearch()">Suchen</button></div>
+        <div class="gifs" id="gifs"></div>
+        <p class="hint" id="gifHint"></p>
+
+        <h3>Eingefügt</h3>
+        <div id="itemList" class="itemlist"></div>
       </section>
 
       <!-- Hook -->
@@ -212,6 +264,40 @@
           </div>
           <div id="coverBox" class="hidden"><img id="coverImg" class="cover"><a class="btn ghost" id="dlCover">⬇ Cover herunterladen</a></div>
         </div>
+
+        <h3>Cover gestalten</h3>
+        <div class="coverdesign">
+          <canvas id="cvCanvas" width="1080" height="1920"></canvas>
+          <div>
+            <label>Bild aus dem Video <input type="range" id="cvT" min="0" max="1" step="0.01"></label>
+            <label>Titel <textarea id="cvTitle" rows="2" placeholder="z. B. 3 Fehler beim Posten"></textarea></label>
+            <label>Zweite Zeile <input id="cvSub" placeholder="optional"></label>
+            <div class="grid2">
+              <label>Schrift <select id="cvFont"></select></label>
+              <label>Größe <input type="range" id="cvSize" min="0.6" max="1.6" step="0.05"></label>
+              <label>Textfarbe <input type="color" id="cvColor"></label>
+              <label>Balkenfarbe <input type="color" id="cvBarColor"></label>
+              <label>Höhe <input type="range" id="cvPos" min="15" max="85" step="1"></label>
+              <label>Abdunkeln <input type="range" id="cvDark" min="0" max="0.6" step="0.02"></label>
+              <label class="check"><input type="checkbox" id="cvBar"> Farbbalken hinter dem Text</label>
+              <label class="check"><input type="checkbox" id="cvUpper"> GROSSBUCHSTABEN</label>
+              <label class="check"><input type="checkbox" id="cvGrid"> Profil-Ausschnitt zeigen (3:4)</label>
+            </div>
+            <div class="row"><button class="primary" onclick="App.saveCover()">Cover sichern</button><a class="btn ghost hidden" id="dlCover2">⬇ Herunterladen</a></div>
+            <p class="hint">Im Instagram-Profil wird nur der helle Bereich in der Mitte gezeigt. Halte deinen Titel dort.</p>
+          </div>
+        </div>
+
+        <h3>Versionen &amp; Serie</h3>
+        <div class="row"><button class="ghost" onclick="App.newVersion()">Neue Version von diesem Reel</button></div>
+        <p class="hint">Gleiches Video, aber eigener Schnitt, Look und Hook. Ideal, um zwei Varianten zu vergleichen.</p>
+        <div class="grid2">
+          <label>Serie (Name) <input id="serName" placeholder="z. B. Selbstwert-Tipps"></label>
+          <label>Teil Nr. <input type="number" id="serPart" min="0" max="999" inputmode="numeric"></label>
+          <label class="check"><input type="checkbox" id="serShow"> „Teil …“ oben im Video zeigen</label>
+        </div>
+        <div class="row"><button class="ghost" onclick="App.nextPart()">Nächsten Teil vorbereiten</button></div>
+        <p class="hint">„Nächsten Teil vorbereiten“: Du wählst danach nur das neue Video. Look, Licht &amp; Farbe, Musik, Endtafel und Serie werden übernommen, die Teil-Nummer zählt hoch.</p>
       </section>
     </div>
   </div>
@@ -245,6 +331,8 @@
     <h3>Wörterbuch</h3>
     <label>Wörter, die immer richtig geschrieben werden sollen. Ein Wort pro Zeile, oder „falsch = richtig“.
       <textarea id="s_dictionary" rows="3" placeholder="Oséa&#10;Osea Studios = Oséa Studios"></textarea></label>
+    <h3>GIFs (optional)</h3>
+    <label>GIPHY-Schlüssel (kostenlos unter developers.giphy.com) <input id="s_giphyKey" autocomplete="off" placeholder="leer = keine GIF-Suche"></label>
     <h3>Claude (optional, für Hooks &amp; Captions)</h3>
     <label>API-Schlüssel <input id="s_apiKey" type="password" placeholder="sk-ant-…  (leer lassen = nicht ändern)" autocomplete="off"></label>
     <p class="hint" id="s_keyState"></p>
