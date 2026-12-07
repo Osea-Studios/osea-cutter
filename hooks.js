@@ -1,3 +1,4 @@
+import { THEMES, CTAS, matchTheme, findTaboo } from "./profil.js";
 // Kostenlose Hook- und Caption-Vorlagen (ohne KI). {T} = Thema, {Z} = Zahl.
 export const HOOK_TEMPLATES = {
   Frage: [
@@ -57,30 +58,30 @@ export function guessTopic(text) {
   return [...count.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || "";
 }
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
-export function hookIdeas(topic, n = 8) {
-  const t = (topic || "dein Thema").trim(), out = [];
-  const kats = Object.keys(HOOK_TEMPLATES);
-  for (let i = 0; out.length < n && i < 60; i++) {
-    const h = pick(HOOK_TEMPLATES[kats[i % kats.length]]).replace("{T}", t).replace("{Z}", pick(["3", "3", "5", "7"]));
-    if (!out.includes(h)) out.push(h);
+export function hookIdeas(topic, n = 8, taboo = "") {
+  const t = (topic || "").trim(), out = [];
+  const theme = THEMES[t] ? t : matchTheme(t);
+  const pool = [];
+  if (theme) pool.push(...THEMES[theme].hooks);
+  // dazu Schmerzpunkt-Hooks aus den anderen Themen
+  const others = Object.values(THEMES).flatMap(x => x.hooks).filter(x => !pool.includes(x)).sort(() => Math.random() - 0.5);
+  pool.push(...others.slice(0, Math.max(0, n - pool.length - (t && !theme ? 3 : 0))));
+  if (t && !theme) { // eigenes Thema: Vorlagen füllen
+    const kats = Object.keys(HOOK_TEMPLATES);
+    for (let i = 0; i < 3; i++) pool.unshift(pick(HOOK_TEMPLATES[kats[i % kats.length]]).replace("{T}", t).replace("{Z}", "3"));
   }
+  for (const h of pool) { if (out.length >= n) break; if (!out.includes(h) && !findTaboo(h, taboo).length) out.push(h); }
   return out;
 }
 
-const CTAS = [
-  "Speicher dir das für später 🤍",
-  "Schick das jemandem, der das hören muss.",
-  "Was ist deine Erfahrung? Schreib's mir in die Kommentare.",
-  "Folge mir für mehr ehrliche Tipps.",
-  "Welcher Punkt trifft auf dich zu? 👇",
-];
-const tag = (w) => "#" + w.toLowerCase().replace(/[^a-zäöüß0-9]/g, "");
-export function captionDraft({ topic, transcript, hook, brandTags = [] }) {
-  const t = (topic || "").trim();
-  const sentences = String(transcript || "").replace(/\s+/g, " ").split(/(?<=[.!?])\s+/).map(s => s.trim())
-    .filter(s => s.split(" ").length >= 5).slice(0, 3);
-  const first = hook && hook.trim() ? hook.trim() : (t ? pick(hookIdeas(t, 4)) : sentences[0] || "");
-  const body = sentences.filter(s => s !== first).join("\n\n");
-  const tags = [...new Set([t && tag(t), "#reels", "#tipps", ...brandTags].filter(Boolean))].slice(0, 5);
-  return [first, body, pick(CTAS), tags.join(" ")].filter(Boolean).join("\n\n");
+// Caption in Oséa-Tonalität: Hook aus dem Schmerzpunkt, weicher Text, Einladung, KEYWORDS, max. 5 Hashtags
+export function captionDraft({ topic, transcript, hook, keywords = "", hashtags = "", taboo = "" }) {
+  const theme = THEMES[topic] ? topic : matchTheme((topic || "") + " " + (transcript || ""));
+  const said = String(transcript || "").replace(/\s+/g, " ").split(/(?<=[.!?])\s+/).map(x => x.trim())
+    .filter(x => x.split(" ").length >= 5 && !findTaboo(x, taboo).length).slice(0, 2);
+  const first = hook && hook.trim() ? hook.trim() : hookIdeas(theme || topic, 1, taboo)[0] || "";
+  const soft = theme ? THEMES[theme].body : [];
+  const body = [...said, ...soft].filter(x => x !== first).slice(0, 4).join("\n\n");
+  const tags = String(hashtags || "").split(/\s+/).filter(x => x.startsWith("#")).slice(0, 5).join(" ");
+  return [first, body, pick(CTAS), keywords.trim(), tags].filter(Boolean).join("\n\n");
 }

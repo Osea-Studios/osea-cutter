@@ -265,7 +265,8 @@
           <label>Schrift <select id="hookFont"></select></label>
           <label class="check"><input type="checkbox" id="hookUpper"> GROSSBUCHSTABEN</label>
         </div>
-        <label>Worum geht's? (1 bis 3 Wörter, für die Vorlagen) <input id="hookTopic" placeholder="z. B. Selbstwert"></label>
+        <label>Worum geht's? (Thema antippen oder selbst schreiben) <input id="hookTopic" placeholder="z. B. Schwere Beine"></label>
+        <div class="row wrap" id="hookThemes"></div>
         <div class="row wrap">
           <button onclick="App.kiHooks()" id="btnHooks">✨ Hook-Ideen</button>
           <button class="ghost" onclick="App.freeHooks()">Neue Vorlagen mischen</button>
@@ -449,6 +450,7 @@
         <label>Titel <textarea id="slTitle" rows="2"></textarea></label>
         <label>Text <textarea id="slBody" rows="5"></textarea></label>
         <p class="hint" id="slBodyHint"></p>
+        <div class="taboo hidden" id="slWarn"></div>
         <div id="slImgRow"><label class="btn ghost filebtn">＋ Foto wählen <input type="file" id="slImg" accept="image/*" hidden></label></div>
         <div class="row wrap">
           <button class="ghost" onclick="App.slideOp('add')">＋ Folie</button>
@@ -488,7 +490,8 @@
     </div>
     <div class="cal" id="planGrid"></div>
     <p class="hint">Tippe auf einen Tag, um einen Post zu planen. Ein fertiges Reel trägst du unter „Fertig machen“ mit „In Planer eintragen“ ein. Dann gibst du es hier mit einem Tipp samt Caption an Instagram.</p>
-    <div class="row"><button class="ghost" onclick="App.icsDownload(true)">Alle kommenden in meinen Kalender</button></div>
+    <div class="row wrap"><button class="primary" onclick="App.fillWeek()">Meinen Wochenrhythmus eintragen</button><button class="ghost" onclick="App.icsDownload(true)">Alle kommenden in meinen Kalender</button></div>
+    <p class="hint">Wochenrhythmus: Mo/Mi/Fr Podcast-Reel · Di Behandlung/Oséa Welt · Do Wissen · Sa Pain Point · So Inspiration · Stories täglich 18–20 Uhr.</p>
   </section>
   <section class="card hidden" id="planForm">
     <h2>Post planen</h2>
@@ -539,8 +542,12 @@
           <option value="genau">Genauer (Modell ca. 250 MB, langsamer)</option>
         </select></label>
     </div>
-    <label>Über deine Marke (hilft Claude bei Hooks &amp; Captions)
-      <textarea id="s_brand" rows="2" placeholder="z. B. Ich bin Coach für Selbstwert, spreche Frauen 25–40 an, warm und direkt."></textarea></label>
+    <label>Dein Markenprofil (für Hooks, Captions und Claude)
+      <textarea id="s_brand" rows="9"></textarea></label>
+    <label>Niemals verwenden (ein Wort pro Zeile, die App warnt dich)
+      <textarea id="s_taboo" rows="5"></textarea></label>
+    <label>KEYWORDS am Ende jeder Caption <input id="s_keywords"></label>
+    <label>Hashtags (höchstens 5 werden genutzt) <input id="s_hashtags"></label>
     <h3>Markenfarben &amp; Schrift (Standard für neue Reels)</h3>
     <div class="grid3">
       <label>Text <input type="color" id="s_textColor"></label>

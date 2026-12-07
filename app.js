@@ -3,6 +3,7 @@ import { W, H, remapWords, chunkWords, drawOverlay, drawEndCard, drawSafeZones, 
 import { renderReel, pickMime, loadMedia } from "./render.js";
 import { decodeLong } from "./audio-extract.js";
 import { hookIdeas, guessTopic, captionDraft } from "./hooks.js";
+import { PROFILE_TEXT, TABOO_TEXT, KEYWORDS_TEXT, HASHTAGS_TEXT, THEMES, findTaboo, matchTheme } from "./profil.js";
 import { initTextReel } from "./textreel.js";
 import { initStudio, openPlanner, carouselFromReel } from "./studio.js";
 import { FILTERS, filterCss, tintColor, analyzeLight, drawItems, syncItemVideos, drawBadge, drawFiltered, activeItems, isVideoKind,
@@ -28,10 +29,12 @@ const norm = (t) => t.toLowerCase().replace(/[.,!?;:„“"'»«()\-–]/g, "");
 const DEFAULTS = {
   appName: "Oséa Cutter", brand: "", textColor: "#EEEAE7", accentColor: "#E8B4B8", boxColor: "#350E13",
   hookBg: "#EEEAE7", hookText: "#350E13", font: "Montserrat", hookFont: "", look: "box", cutMode: "natuerlich",
-  whisperModel: "schnell", apiKey: "", captionExamples: "", dictionary: "Oséa", giphyKey: "", handle: "",
+  whisperModel: "schnell", taboo: TABOO_TEXT, keywords: KEYWORDS_TEXT, hashtags: HASHTAGS_TEXT, apiKey: "", captionExamples: "", dictionary: "Oséa", giphyKey: "", handle: "",
 };
 const SYSTEM_FONTS = ["Montserrat", "Helvetica Neue", "Avenir Next", "Futura", "Gill Sans", "Georgia", "Didot", "Baskerville", "Arial", "Verdana", "Trebuchet MS", "Times New Roman", "Courier New"];
 const LOOKS = [
+  { id: "osea", kat: "Oséa", name: "Oséa ruhig", beschreibung: "Klein und ruhig, ohne Hervorhebung", fontSize: 54, wordsPerLine: 6, highlight: false, bold: false, shadow: 2, outline: 2 },
+  { id: "oseabox", kat: "Oséa", name: "Oséa hell", beschreibung: "Helle Box #F5F1EC, dunkle Schrift", fontSize: 56, wordsPerLine: 6, highlight: false, box: true, invert: true, boxPadding: 14, bold: false },
   { id: "klar", kat: "Klar", name: "Klar", beschreibung: "Aktives Wort in deiner Akzentfarbe", fontSize: 74, wordsPerLine: 4, highlight: true, outline: 5 },
   { id: "box", kat: "Klar", name: "Box", beschreibung: "Text auf deiner Markenfarbe, gut lesbar", fontSize: 66, wordsPerLine: 5, highlight: true, box: true, boxPadding: 16 },
   { id: "marker", kat: "Klar", name: "Marker", beschreibung: "Aktives Wort wird farbig hinterlegt", fontSize: 72, wordsPerLine: 4, highlight: true, wordBox: true, outline: 5 },
@@ -110,7 +113,13 @@ const fmt = (t) => { t = Math.max(0, t || 0); return Math.floor(t / 60) + ":" + 
 
 // ------------------------------------------------------------ Einstellungen & Schriften
 async function loadSettings() {
-  S.settings = { ...DEFAULTS, ...((await kvGet("settings")) || {}) };
+  const saved = (await kvGet("settings")) || {};
+  if (!saved.profileV1) { // Oséa-Markenprofil einmalig übernehmen
+    Object.assign(saved, { profileV1: true, brand: saved.brand && saved.brand.length > 200 ? saved.brand : PROFILE_TEXT, taboo: TABOO_TEXT, keywords: KEYWORDS_TEXT,
+      hashtags: HASHTAGS_TEXT, look: "osea", hookBg: "#F5F1EC", hookText: "#350E13", handle: saved.handle || "@oseastudios" });
+    await kvPut("settings", saved);
+  }
+  S.settings = { ...DEFAULTS, ...saved };
   S.settings.hasApiKey = !!S.settings.apiKey;
   const custom = (await kvGet("fonts")) || [];
   for (const f of custom) { try { const ff = new FontFace(f.family, f.data); await ff.load(); document.fonts.add(ff); } catch {} }
@@ -610,21 +619,21 @@ function bindLook() {
   const st = () => S.project.style;
   $("jumpZoom").onchange = (e) => { st().jumpZoom = e.target.value; save(); };
   $("safeOn").onchange = (e) => { S.safe = e.target.checked; S.segVersion++; };
-  $("endText").oninput = (e) => { endOf().text = e.target.value; save(); };
+  $("endText").oninput = (e) => { endOf().text = e.target.value; save(); tabooCheck("endText", e.target.value); };
   $("endSub").oninput = (e) => { endOf().sub = e.target.value; save(); };
   $("endDur").onchange = (e) => { endOf().duration = +e.target.value; save(); };
   $("endPreview").onclick = () => { S.endUntil = performance.now() + (+endOf().duration || 2) * 1000; pauseAll(); };
   for (const k of ["textColor", "accentColor", "boxColor", "font"]) $(k).oninput = (e) => { st()[k] = e.target.value; fillLook(); save(); };
   for (const k of ["position", "sizeScale", "zoom", "brightness", "contrast", "saturation", "warmth"]) $(k).oninput = (e) => { st()[k] = +e.target.value; save(); };
   $("subOn").onchange = (e) => { st().subtitles = e.target.checked; save(); };
-  $("hookText").oninput = (e) => { S.project.hook.text = e.target.value; save(); };
+  $("hookText").oninput = (e) => { S.project.hook.text = e.target.value; save(); tabooCheck("hookText", e.target.value); };
   $("hookDur").onchange = (e) => { S.project.hook.duration = +e.target.value; save(); };
   $("hookPos").oninput = (e) => { S.project.hook.position = +e.target.value; save(); };
   $("hookUpper").onchange = (e) => { S.project.hook.uppercase = e.target.checked; save(); };
   $("hookBg").oninput = (e) => { st().hookBg = e.target.value; save(); };
   $("hookTextColor").oninput = (e) => { st().hookText = e.target.value; save(); };
   $("hookFont").onchange = (e) => { st().hookFont = e.target.value; save(); };
-  $("caption").oninput = (e) => { S.project.caption = e.target.value; save(); };
+  $("caption").oninput = (e) => { S.project.caption = e.target.value; save(); tabooCheck("caption", e.target.value); };
 }
 function endOf() { if (!S.project.end) S.project.end = { text: "", sub: "", duration: 2 }; return S.project.end; }
 function fillHook() {
@@ -636,6 +645,9 @@ function fillHook() {
   $("caption").value = S.project.caption || "";
   $("kiHint").textContent = S.settings.hasApiKey ? "Mit deinem Claude-Schlüssel schreibt Claude die Texte passend zu deinem Video." : "Ohne Claude-Schlüssel kommen Hooks und Caption aus meinen Vorlagen, kostenlos. Mit Schlüssel (Einstellungen) schreibt Claude sie passend zu deinem Video.";
   $("hookTopic").value = S.project.topic || "";
+  $("hookThemes").innerHTML = "";
+  for (const k of Object.keys(THEMES)) { const b = document.createElement("button"); b.className = "chip"; b.textContent = k; b.onclick = () => { $("hookTopic").value = k; freeHooks(); }; $("hookThemes").appendChild(b); }
+  tabooCheck("hookText", h.text); tabooCheck("caption", S.project.caption); tabooCheck("endText", (endOf().text || "") + " " + (endOf().sub || ""));
   $("hookIdeas").innerHTML = "";
 }
 function showTab(name) {
@@ -1072,15 +1084,27 @@ async function ask(prompt, schema) {
   if (resp.stop_reason === "refusal") throw new Error("Claude hat diese Anfrage abgelehnt.");
   return JSON.parse(resp.content.find(b => b.type === "text").text);
 }
+const brandCtx = () => (S.settings.brand || "keine Angaben") + (S.settings.taboo ? "\nDiese Wörter NIEMALS verwenden: " + S.settings.taboo.split("\n").filter(Boolean).join(", ") : "");
 const transcriptText = () => S.project.words.filter(w => !w.cut).map(w => w.t).join(" ");
+// Warnung, wenn ein Wort aus deiner „Niemals“-Liste im Text steht
+function tabooCheck(id, text) {
+  const el = $(id); if (!el) return;
+  let w = el.nextElementSibling && el.nextElementSibling.classList.contains("taboo") ? el.nextElementSibling : null;
+  const found = findTaboo(text, S.settings.taboo);
+  if (!found.length) { if (w) w.remove(); return; }
+  if (!w) { w = document.createElement("div"); w.className = "taboo"; el.after(w); }
+  w.textContent = "⚠ Passt nicht zu deiner Marke: " + found.join(", ");
+}
 function showHookIdeas(list) {
   $("hookIdeas").innerHTML = "";
-  for (const h of list) { const x = document.createElement("button"); x.className = "idea"; x.textContent = h; x.onclick = () => { $("hookText").value = h; S.project.hook.text = h; save(); }; $("hookIdeas").appendChild(x); }
+  for (const h of list) { const x = document.createElement("button"); x.className = "idea"; x.textContent = h; x.onclick = () => { $("hookText").value = h; S.project.hook.text = h; save(); tabooCheck("hookText", h); }; $("hookIdeas").appendChild(x); }
 }
-function topicNow() { const t = $("hookTopic").value.trim() || guessTopic(transcriptText()); $("hookTopic").value = t; S.project.topic = t; save(); return t; }
-function freeHooks() { showHookIdeas(hookIdeas(topicNow(), 8)); }
+function topicNow() { const t = $("hookTopic").value.trim() || matchTheme(transcriptText()) || guessTopic(transcriptText()); $("hookTopic").value = t; S.project.topic = t; save(); return t; }
+function freeHooks() { showHookIdeas(hookIdeas(topicNow(), 8, S.settings.taboo)); }
 function freeCaption() {
-  const text = captionDraft({ topic: topicNow(), transcript: transcriptText(), hook: S.project.hook.text });
+  const st = S.settings;
+  const text = captionDraft({ topic: topicNow(), transcript: transcriptText(), hook: S.project.hook.text, keywords: st.keywords, hashtags: st.hashtags, taboo: st.taboo });
+  tabooCheck("caption", text);
   $("caption").value = text; S.project.caption = text; save(); toast("Vorschlag eingefügt. Pass ihn gern noch an.");
 }
 async function kiHooks() {
@@ -1088,7 +1112,7 @@ async function kiHooks() {
   const b = $("btnHooks"); b.disabled = true; b.textContent = "Claude denkt nach …";
   try {
     const r = await ask("Du schreibst Hook-Texte für Instagram-Reels auf Deutsch. Ein Hook ist der kurze Text, der in den ersten 3 Sekunden oben im Video steht und zum Weiterschauen bringt.\n" +
-      `Über die Marke: ${S.settings.brand || "keine Angaben"}\n\nDas wird im Video gesagt:\n<transkript>\n${transcriptText()}\n</transkript>\n\n` +
+      `Über die Marke: ${brandCtx()}\n\nDas wird im Video gesagt:\n<transkript>\n${transcriptText()}\n</transkript>\n\n` +
       "Schreibe 6 verschiedene Hooks (je höchstens 9 Wörter), passend zum Inhalt, in Du-Form, ohne Emojis und ohne Hashtags. Mische Stile: Frage, Versprechen, Fehler-Warnung, Zahl, Neugier, Meinung.",
       { type: "object", properties: { hooks: { type: "array", items: { type: "string" } } }, required: ["hooks"], additionalProperties: false });
     showHookIdeas(r.hooks);
@@ -1101,10 +1125,13 @@ async function kiCaption() {
   try {
     const ex = S.settings.captionExamples;
     const r = await ask("Schreibe eine Instagram-Caption auf Deutsch zu diesem Reel. Du-Form, natürlich und persönlich, erste Zeile als starker Einstieg, dann 2–4 kurze Absätze, am Ende eine Frage oder Handlungsaufforderung. Höchstens 2 Emojis. Dazu 3 bis 5 passende Hashtags (mit #).\n" +
-      `Über die Marke: ${S.settings.brand || "keine Angaben"}\n` + (ex ? `So schreibt die Person sonst (Stil übernehmen):\n<beispiele>\n${ex}\n</beispiele>\n` : "") +
+      `Über die Marke: ${brandCtx()}\n` + (ex ? `So schreibt die Person sonst (Stil übernehmen):\n<beispiele>\n${ex}\n</beispiele>\n` : "") +
       `\nDas wird im Video gesagt:\n<transkript>\n${transcriptText()}\n</transkript>`,
       { type: "object", properties: { caption: { type: "string" }, hashtags: { type: "array", items: { type: "string" } } }, required: ["caption", "hashtags"], additionalProperties: false });
-    const text = r.caption.trim() + "\n\n" + r.hashtags.join(" ");
+    const own = (S.settings.hashtags || "").split(/\s+/).filter(x => x.startsWith("#"));
+    const tags = (own.length ? own : r.hashtags).slice(0, 5).join(" ");
+    const text = [r.caption.trim(), (S.settings.keywords || "").trim(), tags].filter(Boolean).join("\n\n");
+    tabooCheck("caption", text);
     $("caption").value = text; S.project.caption = text; save();
   } catch (e) { toast(e.message, 7000); }
   b.disabled = false; b.textContent = "✨ Caption-Vorschlag";
@@ -1252,7 +1279,7 @@ async function cover() {
 }
 
 // ------------------------------------------------------------ Einstellungen
-const SKEYS = ["handle", "giphyKey", "dictionary", "appName", "brand", "textColor", "accentColor", "boxColor", "hookBg", "hookText", "font", "whisperModel", "captionExamples"];
+const SKEYS = ["taboo", "keywords", "hashtags", "handle", "giphyKey", "dictionary", "appName", "brand", "textColor", "accentColor", "boxColor", "hookBg", "hookText", "font", "whisperModel", "captionExamples"];
 function openSettings() {
   fontOptions($("s_font"), S.settings.font);
   for (const k of SKEYS) if (k !== "font") $("s_" + k).value = S.settings[k] || "";
@@ -1319,9 +1346,9 @@ window.App = { freeHooks, freeCaption, _stats: () => ({ swaps: S.swaps || 0, jum
   document.querySelectorAll("#tabs button").forEach(b => b.addEventListener("click", () => markSide(b.dataset.tab === "schnitt" ? "schnitt" : "")));
   S.vids = [$("video"), $("video2")];
   setupUpload(); setupScrub(); bindLook(); bindExtras(); bindCover();
-  initStudio({ hookIdeas, kvGet, kvPut, putBlob, getBlob, delBlob: (k) => tx("blobs", "readwrite", s => s.delete(k)), toast, show, ask,
+  initStudio({ findTaboo: (t) => findTaboo(t, S.settings.taboo), hookIdeas: (t, n) => hookIdeas(t, n, S.settings.taboo), kvGet, kvPut, putBlob, getBlob, delBlob: (k) => tx("blobs", "readwrite", s => s.delete(k)), toast, show, ask,
     settings: () => S.settings, fonts: () => S.fonts, openProject });
-  initTextReel({ kvGet, kvPut, putBlob, getBlob, delBlob: (k) => tx("blobs", "readwrite", s => s.delete(k)), toast, show, hookIdeas, addToLib, probeDuration,
+  initTextReel({ findTaboo: (t) => findTaboo(t, S.settings.taboo), kvGet, kvPut, putBlob, getBlob, delBlob: (k) => tx("blobs", "readwrite", s => s.delete(k)), toast, show, hookIdeas: (t, n) => hookIdeas(t, n, S.settings.taboo), addToLib, probeDuration,
     settings: () => S.settings, fonts: () => S.fonts, openPlanner: (x) => openPlanner(x),
     musicOptions: async (sel, val) => { const songs = (await libList()).filter(x => x.kind === "audio");
       sel.innerHTML = `<option value="">Keine Musik</option>` + MUSIC.map(x => `<option value="built:${x.id}">${x.name}</option>`).join("") + songs.map(x => `<option value="lib:${x.id}">${esc(x.name)}</option>`).join("");

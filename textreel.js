@@ -13,10 +13,14 @@ export const TR_LOOKS = [
   { id: "box", name: "Box" }, { id: "klar", name: "Klar" }, { id: "notiz", name: "Notiz" }, { id: "gross", name: "Groß" }, { id: "zeile", name: "Untertitel" },
 ];
 const TEMPLATES = {
+  "Schmerzpunkt": ["Du funktionierst. Aber spürst du dich noch?", "Dein Körper trägt jeden Tag mit.", "Auf meiner Liege darfst du loslassen.", "Komm an. Lass los. Spür dich."],
+  "Ritual": ["Ein kleines Ritual für heute Abend", "Zünde eine Kerze an.", "Leg eine Hand auf deinen Bauch.", "Atme langsam aus.", "Spür dich."],
+  "Wissen": ["Was ist eigentlich Maderotherapie?", "Eine Holzmassage aus Brasilien und Kolumbien.", "Sie löst Spannung im Gewebe und aktiviert den Lymphfluss.", "Und dein Nervensystem kommt zur Ruhe."],
+  "Auf meiner Liege": ["Was auf meiner Liege passiert", "Erst kommst du an.", "Dann gibt das Gewebe nach.", "Und irgendwann lässt du los.", "Du wirst nicht verändert. Du wirst begleitet."],
+  "Free Guide": ["Du willst wieder bei dir ankommen?", "Ich habe dir einen kleinen Guide geschrieben.", "Kommentiere ANKOMMEN", "und ich schicke ihn dir."],
   "3 Tipps": ["3 Tipps für {T}", "1. …", "2. …", "3. …", "Speicher dir das!"],
   "Mythos & Fakt": ["Mythos: …", "Fakt: …", "Mehr davon? Folge mir."],
   "POV": ["POV: …", "…", "…"],
-  "Vorher / Nachher": ["Vorher: …", "Nachher: …", "Das hat den Unterschied gemacht: …"],
   "Fehler": ["Der größte Fehler bei {T}", "Du denkst: …", "Dabei ist es so: …", "Probier stattdessen: …"],
 };
 
@@ -108,7 +112,7 @@ async function newTextReel(tpl) {
   const s = h.settings();
   tr = { id: uid(), name: "Text-Reel", created: Date.now(), bg: [], bgMode: "pro", bgColor: s.boxColor || "#350e13", handle: s.handle || "",
     texts: [{ t: "Dein Hook hier", dur: 0 }, { t: "Dein zweiter Gedanke", dur: 0 }, { t: "Folge mir für mehr", dur: 0 }],
-    style: { look: "box", font: s.font || "Montserrat", fg: s.textColor || "#EEEAE7", box: s.boxColor || "#350E13", pos: 50, size: 1, dim: 0.15 },
+    style: { look: "box", font: s.font || "Montserrat", fg: "#350E13", box: "#F5F1EC", pos: 50, size: 0.9, dim: 0.2 },
     music: { src: "built:ruhig", vol: 0.6 } };
   await saveTr(); openTr(tr.id);
 }
@@ -134,7 +138,9 @@ function fillEditor() {
     d.innerHTML = `<b style="flex:0 0 auto;min-width:0">${i + 1}</b><textarea rows="2" style="flex:1;min-width:180px;margin:0"></textarea>
       <select>${[["0", "automatisch"], ["1.5", "1,5 s"], ["2", "2 s"], ["3", "3 s"], ["4", "4 s"], ["5", "5 s"], ["7", "7 s"], ["10", "10 s"]].map(([v, l]) => `<option value="${v}">${l}</option>`).join("")}</select>
       <button class="ghost" data-a="up">↑</button><button class="ghost" data-a="del">✕</button>`;
-    const ta = d.querySelector("textarea"); ta.value = x.t; ta.oninput = () => { x.t = ta.value; saveSoon(); drawNow(); };
+    const ta = d.querySelector("textarea"); ta.value = x.t;
+    const warn = () => { const f = h.findTaboo(ta.value); let w = d.querySelector(".taboo"); if (!f.length) { w && w.remove(); return; } if (!w) { w = document.createElement("div"); w.className = "taboo"; w.style.width = "100%"; d.appendChild(w); } w.textContent = "⚠ Passt nicht zu deiner Marke: " + f.join(", "); };
+    warn(); ta.oninput = () => { x.t = ta.value; saveSoon(); drawNow(); warn(); };
     ta.onfocus = () => { tNow = starts()[i] + 0.4; drawNow(); };
     const se = d.querySelector("select"); se.value = String(x.dur || 0); se.onchange = () => { x.dur = +se.value; saveSoon(); timeLbl(); };
     d.querySelector("[data-a=up]").onclick = () => { if (i > 0) { [tr.texts[i - 1], tr.texts[i]] = [tr.texts[i], tr.texts[i - 1]]; fillEditor(); saveSoon(); } };

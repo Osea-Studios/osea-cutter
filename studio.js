@@ -12,7 +12,7 @@ export const LAYOUTS = [
 ];
 const THEMES = [
   { id: "dunkel", name: "Dunkel", bg: "#350e13", fg: "#eeeae7", accent: "#e8b4b8" },
-  { id: "hell", name: "Hell", bg: "#eeeae7", fg: "#350e13", accent: "#b5838d" },
+  { id: "hell", name: "Hell", bg: "#f5f1ec", fg: "#350e13", accent: "#b5838d" },
   { id: "weiss", name: "Weiß", bg: "#ffffff", fg: "#350e13", accent: "#350e13" },
   { id: "rose", name: "Rosé", bg: "#f1e4e2", fg: "#350e13", accent: "#350e13" },
 ];
@@ -142,13 +142,17 @@ async function openCar(id) {
   fillThemeColors(); showSlide();
 }
 function fillThemeColors() { $("carBg").value = car.theme.bg; $("carFg").value = car.theme.fg; $("carAccent").value = car.theme.accent; }
+function warn() {
+  const f = h.findTaboo($("slTitle").value + " " + $("slBody").value), el = $("slWarn");
+  el.classList.toggle("hidden", !f.length); el.textContent = "⚠ Passt nicht zu deiner Marke: " + f.join(", ");
+}
 function showSlide() {
   const s = car.slides[cur];
   $("slLayout").innerHTML = LAYOUTS.map(l => `<option value="${l.id}">${l.name}</option>`).join(""); $("slLayout").value = s.layout;
   $("slTitle").value = s.title || ""; $("slBody").value = s.body || "";
   $("slImgRow").classList.toggle("hidden", s.layout !== "foto");
   $("slBodyHint").textContent = s.layout === "liste" ? "Ein Punkt pro Zeile." : s.layout === "zitat" ? "Das Zitat. Oben (Titel) steht, von wem es ist." : "";
-  $("slPos").textContent = `Folie ${cur + 1} von ${car.slides.length}`;
+  $("slPos").textContent = `Folie ${cur + 1} von ${car.slides.length}`; warn();
   redraw(); thumbs();
 }
 async function redraw() { await document.fonts.load(`800 40px "${car.theme.font}"`).catch(() => {}); await drawSlide($("carCanvas").getContext("2d"), car, cur); }
@@ -169,8 +173,8 @@ function bindCarousel() {
   $("carFont").onchange = (e) => { car.theme.font = e.target.value; changed(); };
   for (const [id, k] of [["carBg", "bg"], ["carFg", "fg"], ["carAccent", "accent"]]) $(id).oninput = (e) => { car.theme[k] = e.target.value; changed(); };
   $("slLayout").onchange = (e) => { sl().layout = e.target.value; showSlide(); saveSoon(); };
-  $("slTitle").oninput = (e) => { sl().title = e.target.value; changed(); };
-  $("slBody").oninput = (e) => { sl().body = e.target.value; changed(); };
+  $("slTitle").oninput = (e) => { sl().title = e.target.value; changed(); warn(); };
+  $("slBody").oninput = (e) => { sl().body = e.target.value; changed(); warn(); };
   $("slImg").onchange = async (e) => {
     const f = e.target.files[0]; e.target.value = ""; if (!f) return;
     const key = "carimg:" + uid(); await h.putBlob(key, f); if (sl().img) await h.delBlob(sl().img); sl().img = key; changed();
@@ -212,7 +216,7 @@ async function aiCarousel(topic) {
   const st = h.settings();
   const r = await h.ask("Erstelle ein Instagram-Karussell auf Deutsch (Du-Form, warm und klar) mit 6 bis 8 Folien.\n" +
     "Folie 1: layout titel, starker Titel (höchstens 8 Wörter), kurzer Untertitel. Mittlere Folien: text oder liste (bei liste: ein Punkt pro Zeile im body, höchstens 4 Punkte), je höchstens 40 Wörter. Optional eine zitat-Folie. Letzte Folie: layout cta mit Handlungsaufforderung (speichern, teilen, folgen).\n" +
-    `Über die Marke: ${st.brand || "keine Angaben"}\n\nThema oder Inhalt:\n<inhalt>\n${topic}\n</inhalt>\nGib auch einen kurzen Namen für das Karussell an.`, SLIDE_SCHEMA);
+    `Über die Marke: ${(st.brand || "keine Angaben") + (st.taboo ? "\nDiese Wörter NIEMALS verwenden: " + st.taboo.split("\n").filter(Boolean).join(", ") : "")}\n\nThema oder Inhalt:\n<inhalt>\n${topic}\n</inhalt>\nGib auch einen kurzen Namen für das Karussell an.`, SLIDE_SCHEMA);
   await newCarousel(r.slides, r.name);
 }
 async function aiCarouselClick() {
@@ -313,6 +317,17 @@ async function saveEntry() {
   await savePlan(list); editId = e.id; if (e.date) { const d = new Date(e.date); month = new Date(d.getFullYear(), d.getMonth(), 1); }
   await drawMonth(); $("planForm").classList.add("hidden"); h.toast("Im Planer gespeichert.");
 }
+async function fillWeek() {
+  const { WEEK } = await import("./profil.js");
+  const list = await plan(); let added = 0;
+  for (let k = 0; k < 7; k++) {
+    const d = new Date(); d.setDate(d.getDate() + k); const date = iso(d);
+    const r = WEEK.find(x => x.day === d.getDay()); if (!r) continue;
+    if (list.some(e => e.date === date && e.title === r.title)) continue;
+    list.push({ id: uid(), date, time: "18:00", title: r.title, kind: r.kind, status: "Idee", note: "", ref: "" }); added++;
+  }
+  await savePlan(list); drawMonth(); h.toast(added ? `${added} Termine für die nächsten 7 Tage eingetragen. Stories täglich 18–20 Uhr nicht vergessen.` : "Die nächsten 7 Tage sind schon eingetragen.", 6000);
+}
 async function delEntry() { if (!editId) return; await savePlan((await plan()).filter(x => x.id !== editId)); $("planForm").classList.add("hidden"); drawMonth(); }
 function icsFor(entries) {
   const pad = (s) => s.replace(/[,;\\]/g, m => "\\" + m).replace(/\n/g, "\\n");
@@ -341,7 +356,7 @@ async function aiIdeas() {
   try {
     const st = h.settings();
     const r = await h.ask("Schlage 10 Content-Ideen für Instagram auf Deutsch vor, passend zur Marke. Mische Formate (Reel, Karussell, Story). Jede Idee: kurzer Titel (höchstens 10 Wörter) und ein Satz, worum es geht.\n" +
-      `Über die Marke: ${st.brand || "keine Angaben"}\n` + ($("planTopic").value.trim() ? `Schwerpunkt: ${$("planTopic").value.trim()}\n` : ""),
+      `Über die Marke: ${(st.brand || "keine Angaben") + (st.taboo ? "\nDiese Wörter NIEMALS verwenden: " + st.taboo.split("\n").filter(Boolean).join(", ") : "")}\n` + ($("planTopic").value.trim() ? `Schwerpunkt: ${$("planTopic").value.trim()}\n` : ""),
       { type: "object", additionalProperties: false, required: ["ideas"], properties: { ideas: { type: "array", items: { type: "object", additionalProperties: false, required: ["title", "kind", "note"], properties: { title: { type: "string" }, kind: { type: "string", enum: ["Reel", "Karussell", "Story"] }, note: { type: "string" } } } } } });
     const list = await plan(); for (const i of r.ideas) list.push({ id: uid(), date: "", time: "", title: i.title, kind: i.kind, status: "Idee", note: i.note, ref: "" });
     await savePlan(list); drawMonth(); h.toast(`${r.ideas.length} Ideen im Ideen-Speicher.`);
@@ -358,7 +373,7 @@ export function initStudio(helpers) {
   h = helpers; bindCarousel(); bindPlanner();
   Object.assign(window.App, {
     openCarousels, newCarousel: () => newCarousel(), slideOp, exportCarousel, aiCarouselClick,
-    openPlanner: () => openPlanner(), shareToInstagram, saveEntry, delEntry, icsDownload, aiIdeas, newIdea: () => editEntry(null, { date: "" }),
+    openPlanner: () => openPlanner(), fillWeek, shareToInstagram, saveEntry, delEntry, icsDownload, aiIdeas, newIdea: () => editEntry(null, { date: "" }),
     planCarousel: () => { saveCar(); openPlanner({ title: car.name, kind: "Karussell", ref: "car:" + car.id, status: "Fertig", date: iso(new Date()) }); },
   });
 }
