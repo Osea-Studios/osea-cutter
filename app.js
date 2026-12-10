@@ -125,7 +125,7 @@ async function loadSettings() {
   for (const f of custom) { try { const ff = new FontFace(f.family, f.data); await ff.load(); document.fonts.add(ff); } catch {} }
   S.fonts = [...custom.map(f => f.family), ...SYSTEM_FONTS].filter((v, i, a) => a.indexOf(v) === i);
   S.customFonts = custom;
-  $("appName").textContent = S.settings.appName; document.title = S.settings.appName;
+  $("appName").textContent = S.settings.appName; $("sideName").textContent = S.settings.appName.replace(/\s*cutter\s*$/i, "") || S.settings.appName; document.title = S.settings.appName;
   S.cutMode = S.settings.cutMode || "natuerlich";
 }
 async function addFont(file) {
@@ -648,7 +648,7 @@ function fillHook() {
   $("hookThemes").innerHTML = "";
   for (const k of Object.keys(THEMES)) { const b = document.createElement("button"); b.className = "chip"; b.textContent = k; b.onclick = () => { $("hookTopic").value = k; freeHooks(); }; $("hookThemes").appendChild(b); }
   tabooCheck("hookText", h.text); tabooCheck("caption", S.project.caption); tabooCheck("endText", (endOf().text || "") + " " + (endOf().sub || ""));
-  $("hookIdeas").innerHTML = "";
+  $("hookIdeas").innerHTML = ""; $("hookHead").classList.add("hidden");
 }
 function showTab(name) {
   $("ov").classList.toggle("drag", name === "extras");
@@ -656,6 +656,7 @@ function showTab(name) {
   else if (S.cvV) { S.cvV.removeAttribute("src"); S.cvV.load(); S.cvV = null; } // Speicher freigeben
   document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
   document.querySelectorAll(".tab").forEach(t => t.classList.toggle("hidden", t.id !== "tab-" + name));
+  markSide({ schnitt: "schnitt", look: "look:sec-look", extras: "extras:sec-musik", hook: "hook:sec-hook", export: "export:sec-render" }[name]);
 }
 // ------------------------------------------------------------ Teil 2: Felder, Versionen, Serie
 function ensureFields(p) {
@@ -1097,10 +1098,12 @@ function tabooCheck(id, text) {
 }
 function showHookIdeas(list) {
   $("hookIdeas").innerHTML = "";
-  for (const h of list) { const x = document.createElement("button"); x.className = "idea"; x.textContent = h; x.onclick = () => { $("hookText").value = h; S.project.hook.text = h; save(); tabooCheck("hookText", h); }; $("hookIdeas").appendChild(x); }
+  $("hookHead").classList.toggle("hidden", !list.length);
+  $("hookHead").querySelector("b").textContent = ["", "Ein Hook", "Zwei Hooks", "Drei Hooks", "Vier Hooks", "Fünf Hooks", "Sechs Hooks", "Sieben Hooks", "Acht Hooks"][list.length] || list.length + " Hooks";
+  for (const h of list) { const x = document.createElement("button"); x.className = "idea"; x.textContent = h; x.onclick = () => { $("hookText").value = h; S.project.hook.text = h; save(); tabooCheck("hookText", h); document.querySelectorAll("#hookIdeas .idea").forEach(y => y.classList.toggle("picked", y === x)); }; if (h === S.project.hook.text) x.classList.add("picked"); $("hookIdeas").appendChild(x); }
 }
 function topicNow() { const t = $("hookTopic").value.trim() || matchTheme(transcriptText()) || guessTopic(transcriptText()); $("hookTopic").value = t; S.project.topic = t; save(); return t; }
-function freeHooks() { showHookIdeas(hookIdeas(topicNow(), 8, S.settings.taboo)); }
+function freeHooks() { showHookIdeas(hookIdeas(topicNow(), 6, S.settings.taboo)); }
 function freeCaption() {
   const st = S.settings;
   const text = captionDraft({ topic: topicNow(), transcript: transcriptText(), hook: S.project.hook.text, keywords: st.keywords, hashtags: st.hashtags, taboo: st.taboo });
@@ -1285,8 +1288,13 @@ function openSettings() {
   for (const k of SKEYS) if (k !== "font") $("s_" + k).value = S.settings[k] || "";
   $("s_apiKey").value = "";
   $("s_keyState").textContent = S.settings.hasApiKey ? "✓ Ein Schlüssel ist auf diesem iPad gespeichert." : "Noch kein Schlüssel. Einen bekommst du unter console.anthropic.com (kostet pro Nutzung ein paar Cent). Der Schlüssel bleibt nur auf diesem Gerät.";
-  showFontList();
+  showFontList(); brandSwatch();
   $("settings").classList.remove("hidden");
+}
+function brandSwatch() {
+  const st = S.settings, f = st.font || "Montserrat";
+  const dots = ["textColor", "accentColor", "boxColor", "hookBg", "hookText"].map(k => `<i style="background:${st[k] || "#fff"}"></i>`).join("");
+  $("brandSwatch").innerHTML = `<span class="aa" style="font-family:'${f}',Montserrat">Aa</span>${dots}<span class="hint">${f} · ${st.handle || ""}</span>`;
 }
 function closeSettings() { $("settings").classList.add("hidden"); }
 async function saveSettings() {
@@ -1299,7 +1307,25 @@ async function saveSettings() {
 }
 
 // ------------------------------------------------------------ Seitenleiste: alle Funktionen auf einen Blick
-function markSide(go) { document.querySelectorAll("#side button").forEach(b => b.classList.toggle("active", b.dataset.go === go)); }
+function markSide(go) {
+  document.querySelectorAll("#side .gi button").forEach(b => {
+    const on = b.dataset.go === go; b.classList.toggle("active", on);
+    if (on) { const g = b.closest(".grp"); if (g && !g.classList.contains("open")) toggleGrp(g, true); }
+  });
+}
+function toggleGrp(g, open) {
+  g.classList.toggle("open", open);
+  const closed = [...document.querySelectorAll("#side .grp:not(.open)")].map(x => x.dataset.grp);
+  try { localStorage.setItem("osea-side", JSON.stringify(closed)); } catch {}
+}
+function initSide() {
+  let closed = []; try { closed = JSON.parse(localStorage.getItem("osea-side") || "[]"); } catch {}
+  document.querySelectorAll("#side .grp").forEach(g => {
+    g.classList.toggle("open", !closed.includes(g.dataset.grp));
+    g.querySelector(".gh").onclick = () => toggleGrp(g, !g.classList.contains("open"));
+  });
+  document.querySelectorAll("#side [data-go]").forEach(b => b.onclick = () => goSide(b.dataset.go));
+}
 function closeSide() { document.body.classList.remove("side-open"); }
 async function goSide(go) {
   closeSide();
@@ -1308,7 +1334,8 @@ async function goSide(go) {
   if (go === "text") { pauseAll(); window.App.openTextReels(); markSide(go); return; }
   if (go === "carousel") { pauseAll(); window.App.openCarousels(); markSide(go); return; }
   if (go === "plan") { pauseAll(); openPlanner(); markSide(go); return; }
-  if (go === "settings") { openSettings(); return; }
+  if (go === "settings") { openSettings(); setTimeout(() => $("settings").scrollTo(0, $("sec-brand").nextElementSibling.offsetTop - 20), 30); return; }
+  if (go === "brand") { openSettings(); $("settings").scrollTo(0, 0); return; }
   // Funktionen im Reel: falls keins offen ist, das zuletzt bearbeitete öffnen
   if (!S.project || $("view-edit").classList.contains("hidden")) {
     const id = (S.project && S.project.id) || await kvGet("lastId");
@@ -1340,10 +1367,9 @@ window.App = { freeHooks, freeCaption, _stats: () => ({ swaps: S.swaps || 0, jum
         (last.name === "Spracherkennung" ? ". Öffne das Reel einfach wieder, ich mache an der letzten Stelle weiter." : ". Schließ andere Tabs und versuch es nochmal."), 12000), 800);
     }
   } catch {}
-  document.querySelectorAll("#side button").forEach(b => b.onclick = () => goSide(b.dataset.go));
+  initSide();
   $("burger").onclick = () => document.body.classList.toggle("side-open");
   $("sideBack").onclick = closeSide;
-  document.querySelectorAll("#tabs button").forEach(b => b.addEventListener("click", () => markSide(b.dataset.tab === "schnitt" ? "schnitt" : "")));
   S.vids = [$("video"), $("video2")];
   setupUpload(); setupScrub(); bindLook(); bindExtras(); bindCover();
   initStudio({ findTaboo: (t) => findTaboo(t, S.settings.taboo), hookIdeas: (t, n) => hookIdeas(t, n, S.settings.taboo), kvGet, kvPut, putBlob, getBlob, delBlob: (k) => tx("blobs", "readwrite", s => s.delete(k)), toast, show, ask,

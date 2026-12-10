@@ -239,3 +239,133 @@ nav { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 .howto ol { margin: 6px 0; padding-left: 20px; }
 #trCanvas { width: 100%; aspect-ratio: 9/16; border-radius: 26px; background:#000; cursor: pointer; }
 .taboo { color: #a3262f; background: #fbe9ea; border-radius: 10px; padding: 6px 10px; font-size: 13px; margin: 4px 0 8px; }
+
+/* ================================================================ Oséa Redesign (Dez 2026) */
+:root {
+  --bg: #f5f1ec; --card: #fdfbf9; --line: #e6ddd6; --muted: #8a7370; --brand-soft: #efe4de;
+  --serif: "Cormorant Garamond", "Bodoni 72", Didot, Georgia, serif;
+  --side: 264px; --top: 0px; --radius: 22px;
+}
+body { background: var(--bg); -webkit-font-smoothing: antialiased; }
+h1, h2, .modal-box h2 { font-family: var(--serif); font-weight: 500; letter-spacing: -.01em; line-height: 1.05; }
+h1 { font-size: 56px; margin: 6px 0 12px; }
+h2 { font-size: 32px; margin: 2px 0 16px; }
+h1 em, h2 em, .hookhead b em { font-style: italic; font-weight: 600; }
+.eyebrow { font-size: 11px; font-weight: 600; letter-spacing: .22em; text-transform: uppercase; color: var(--muted); }
+.sub { font-size: 15px; }
+
+/* Kopfzeile: nur noch schmal, Logo steckt in der Seitenleiste */
+.top { margin-left: var(--side); background: rgba(245,241,236,.88); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border-bottom: none; padding: 12px 34px; }
+.top .logo { visibility: hidden; }
+.top nav button.ghost { border-color: var(--line); background: var(--card); font-size: 13px; }
+
+/* Seitenleiste: dunkel, mit aufklappbaren Bereichen */
+.side { top: 0; width: var(--side); background: #350e13; border-right: none; color: #eeeae7; padding: 22px 14px 40px; z-index: 6; }
+.side-brand { display: flex; align-items: center; gap: 12px; padding: 4px 8px 20px; cursor: pointer; border-bottom: 1px solid rgba(238,234,231,.12); margin-bottom: 16px; }
+.side-brand img { width: 46px; height: 46px; border-radius: 50%; background: #eeeae7; padding: 3px; }
+.side-brand b { display: block; font-family: var(--serif); font-weight: 600; font-size: 25px; letter-spacing: .02em; line-height: 1; }
+.side-brand em { font-family: var(--serif); font-style: italic; font-size: 17px; color: rgba(238,234,231,.7); }
+.side .side-cta { justify-content: center; background: #eeeae7; color: #350e13; border-radius: 999px; font-weight: 600; padding: 12px; margin-bottom: 14px; font-size: 14px; }
+.side .side-cta:hover { background: #fff; }
+.side .grp { margin-bottom: 4px; }
+.side .gh { font-size: 11px !important; letter-spacing: .18em; text-transform: uppercase; font-weight: 600; color: rgba(238,234,231,.6) !important; padding: 12px 10px 8px !important; border-radius: 8px; }
+.side .gh:hover { background: transparent !important; color: #eeeae7 !important; }
+.side .gh .n { font-family: var(--serif); font-style: italic; font-size: 17px; letter-spacing: 0; text-transform: none; color: #e8b4b8; width: 24px; }
+.side .gh .gt { flex: 1; }
+.side .gh .car { transition: transform .2s; font-size: 14px; letter-spacing: 0; }
+.side .grp:not(.open) .car { transform: rotate(-90deg); }
+.side .grp:not(.open) .gi { display: none; }
+.side .gi { border-left: 1px solid rgba(238,234,231,.14); margin: 0 0 6px 21px; padding-left: 6px; }
+.side .gi button { color: rgba(238,234,231,.88); font-size: 14px; padding: 8px 10px; border-radius: 10px; }
+.side .gi button i { color: rgba(238,234,231,.5); font-size: 13px; width: 20px; }
+.side .gi button:hover { background: rgba(238,234,231,.08); }
+.side .gi button.active { background: #eeeae7; color: #350e13; }
+.side .gi button.active i { color: #350e13; }
+.side::-webkit-scrollbar { width: 0; }
+
+/* Inhalt */
+.view { padding: 18px 40px 60px; }
+.hero { padding: 26px 0 24px; }
+.hero .sub { max-width: 560px; }
+.steps4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; margin-top: 26px; border-top: 1px solid var(--line); }
+.steps4 > div { padding: 16px 18px 4px 0; position: relative; }
+.steps4 span { font-family: var(--serif); font-style: italic; font-size: 54px; line-height: .9; color: #d9cbc4; display: block; }
+.steps4 b { display: block; font-size: 14px; margin-top: 6px; }
+.steps4 small { color: var(--muted); font-size: 13px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 28px 30px; box-shadow: 0 1px 0 rgba(53,14,19,.02), 0 14px 40px -28px rgba(53,14,19,.25); margin-bottom: 22px; }
+.card .eyebrow + h2 { margin-top: 6px; }
+button, .btn { font-weight: 500; letter-spacing: .01em; }
+button.primary, .btn.primary { box-shadow: 0 8px 20px -10px rgba(53,14,19,.6); }
+.mode { border-radius: 16px; padding: 16px; background: #fff; transition: .15s; }
+.mode b { font-family: var(--serif); font-size: 21px; font-weight: 600; }
+.mode.active { background: #350e13; border-color: #350e13; }
+.mode.active b, .mode.active span { color: #eeeae7; }
+.drop { border: 1.5px dashed #cdbcb4; border-radius: 20px; background: #faf7f4; padding: 54px 30px; }
+.drop-icon { width: 58px; height: 58px; border-radius: 50%; background: #350e13; color: #eeeae7; display: inline-flex; align-items: center; justify-content: center; font-size: 22px; }
+.drop b { font-family: var(--serif); font-size: 24px; font-weight: 600; }
+.proj { background: #fff; border-radius: 16px; padding: 16px; }
+.proj b { font-family: var(--serif); font-size: 19px; font-weight: 600; }
+
+/* Editor */
+.left { top: 74px; }
+.phone { border-radius: 30px; box-shadow: 0 30px 60px -30px rgba(53,14,19,.55); border: 6px solid #fff; }
+.right { border-radius: var(--radius); padding: 26px 30px; box-shadow: 0 14px 40px -28px rgba(53,14,19,.25); }
+.title-input { font-family: var(--serif); font-size: 32px; font-weight: 600; }
+.tabs { gap: 4px; border-bottom: none; background: #f1ebe6; border-radius: 999px; padding: 5px; margin-bottom: 24px; }
+.tabs button { border: none; border-radius: 999px; padding: 9px 16px; font-size: 13px; color: var(--muted); }
+.tabs button span { font-family: var(--serif); font-style: italic; font-size: 16px; margin-right: 6px; color: #b59c95; }
+.tabs button.active { background: #350e13; color: #eeeae7; font-weight: 600; }
+.tabs button.active span { color: #e8b4b8; }
+.right h3, .modal-box h3 { font-family: var(--serif); font-size: 26px; font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--ink); margin: 34px 0 14px; padding-top: 22px; border-top: 1px solid var(--line); }
+.tab > h3:first-of-type, .tab > .tool-row + h3, .modal-box .brandhead + h3 { border-top: none; padding-top: 0; }
+.right h3 small { display: block; font-family: Montserrat, sans-serif; font-size: 12px; font-weight: 400; color: var(--muted); margin-top: 4px; letter-spacing: .02em; }
+.chip { padding: 8px 16px; }
+.words { background: #fff; border-radius: 16px; padding: 18px 20px; }
+.look { border-radius: 16px; background: #fff; padding: 10px; transition: .15s; }
+.look b { display: block; font-family: var(--serif); font-style: italic; font-size: 20px; font-weight: 600; margin-top: 4px; }
+.look.active { background: #350e13; border-color: #350e13; }
+.look.active b, .look.active p { color: #eeeae7; }
+.look .demo canvas { border-radius: 10px; }
+label input:not([type=checkbox]), label select, textarea, .row input { border-radius: 12px; border-color: var(--line); background: #fff; }
+.row input { font: inherit; font-size: 15px; padding: 9px 12px; border: 1px solid var(--line); flex: 1; }
+
+/* Hooks als Karten */
+.hookhead { margin: 22px 0 10px; }
+.hookhead b { font-family: var(--serif); font-size: 26px; font-weight: 600; display: inline-block; margin-right: 8px; }
+.ideas { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; counter-reset: hk; }
+.ideas .idea { counter-increment: hk; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; min-height: 130px; padding: 16px; border-radius: 16px; font-family: var(--serif); font-size: 19px; font-weight: 500; line-height: 1.25; background: #fff; }
+.ideas .idea::before { content: "Hook " counter(hk); font-family: Montserrat, sans-serif; font-size: 10px; letter-spacing: .2em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.ideas .idea::after { content: "Diesen nehmen →"; margin-top: auto; font-family: Montserrat, sans-serif; font-size: 12px; color: #350e13; font-weight: 600; }
+.ideas .idea.picked { background: #350e13; color: #eeeae7; border-color: #350e13; }
+.ideas .idea.picked::before { color: #e8b4b8; }
+.ideas .idea.picked::after { content: "✓ Im Reel"; color: #eeeae7; }
+
+/* Meine Marke */
+.modal { background: rgba(53,14,19,.35); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
+.modal-box { border-radius: 26px; background: var(--card); width: 720px; padding: 34px; }
+.brandhead { background: #350e13; color: #eeeae7; border-radius: 20px; padding: 26px 28px; margin: -8px -8px 10px; }
+.brandhead .eyebrow { color: rgba(238,234,231,.65); }
+.brandhead h2 { color: #eeeae7; font-size: 34px; margin: 8px 0 16px; }
+.swatch { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.swatch .aa { font-size: 40px; font-weight: 700; margin-right: 8px; }
+.swatch i { width: 30px; height: 30px; border-radius: 50%; border: 2px solid rgba(238,234,231,.5); display: inline-block; }
+.swatch .hint { color: rgba(238,234,231,.65); margin-left: 6px; }
+
+.banner { border-radius: 18px; padding: 16px 22px; }
+.howto { border-radius: 16px; }
+.toast { border-radius: 999px; padding: 12px 24px; }
+
+@media (max-width: 1100px) {
+  .top { margin-left: 0; padding: 10px 18px; }
+  .top .logo { visibility: visible; }
+  .side { top: 0; width: 290px; z-index: 30; }
+  body.side-open .side-back { inset: 0; z-index: 25; }
+  .view { padding: 14px 22px 50px; }
+}
+@media (max-width: 760px) { h1 { font-size: 40px; } .steps4 { grid-template-columns: 1fr 1fr; } .card { padding: 22px; } }
+@media (pointer: coarse) { .side .gi button { padding: 10px 10px; font-size: 15px; } }
+.right h3 { scroll-margin-top: 84px; }
+.drop-icon { display: flex; margin: 0 auto 14px; }
+.drop b { color: var(--ink); }
+.tabs button { padding: 9px 13px; }
+.coverdesign > div { min-width: 0; } .coverdesign .grid2 > label { min-width: 0; }

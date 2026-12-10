@@ -20,6 +20,10 @@
 @font-face{font-family:Montserrat;font-weight:600;src:url(fonts/montserrat-latin-ext-600-normal.woff2) format("woff2");unicode-range:U+0100-02AF,U+1E00-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
 @font-face{font-family:Montserrat;font-weight:700 900;src:url(fonts/montserrat-latin-800-normal.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2212}
 @font-face{font-family:Montserrat;font-weight:700 900;src:url(fonts/montserrat-latin-ext-800-normal.woff2) format("woff2");unicode-range:U+0100-02AF,U+1E00-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:"Cormorant Garamond";font-weight:500;font-style:normal;src:url(fonts/cormorant-garamond-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:"Cormorant Garamond";font-weight:500;font-style:italic;src:url(fonts/cormorant-garamond-latin-500-italic.woff2) format("woff2")}
+@font-face{font-family:"Cormorant Garamond";font-weight:600 700;font-style:normal;src:url(fonts/cormorant-garamond-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:"Cormorant Garamond";font-weight:600 700;font-style:italic;src:url(fonts/cormorant-garamond-latin-600-italic.woff2) format("woff2")}
 </style>
 </head>
 <body>
@@ -33,52 +37,89 @@
 
 
 <aside class="side" id="side">
-  <div class="sg">Start</div>
-  <button data-go="new"><i>＋</i>Neues Reel</button>
-  <button data-go="home"><i>▣</i>Meine Reels</button>
-  <button data-go="text"><i>T</i>Text-Reel (ohne Sprechen)</button>
-  <div class="sg">Schneiden</div>
-  <button data-go="schnitt"><i>✂</i>Schnitt &amp; Text</button>
-  <button data-go="schnitt:board"><i>▦</i>Storyboard</button>
-  <div class="sg">Aussehen</div>
-  <button data-go="look:sec-look"><i>Aa</i>Untertitel-Look</button>
-  <button data-go="look:sec-bild"><i>◐</i>Bild &amp; Zoom</button>
-  <button data-go="look:sec-licht"><i>☀</i>Licht &amp; Farbe</button>
-  <div class="sg">Extras</div>
-  <button data-go="extras:sec-musik"><i>♪</i>Musik</button>
-  <button data-go="extras:sec-sfx"><i>🔊</i>Geräusche</button>
-  <button data-go="extras:sec-broll"><i>🎬</i>B-Roll &amp; Bilder</button>
-  <button data-go="extras:sec-sticker"><i>★</i>Sticker, Emojis, GIFs</button>
-  <div class="sg">Texte</div>
-  <button data-go="hook:sec-hook"><i>❝</i>Hook</button>
-  <button data-go="hook:sec-end"><i>▭</i>Endtafel</button>
-  <button data-go="hook:sec-caption"><i>✎</i>Caption</button>
-  <div class="sg">Fertig machen</div>
-  <button data-go="export:sec-render"><i>⬇</i>Reel erstellen</button>
-  <button data-go="export:sec-tests"><i>⚖</i>Test-Reels</button>
-  <button data-go="export:sec-cover"><i>▧</i>Cover</button>
-  <button data-go="export:sec-versions"><i>⧉</i>Versionen &amp; Serie</button>
-  <div class="sg">Studio</div>
-  <button data-go="carousel"><i>▤</i>Karussell</button>
-  <button data-go="plan"><i>▦</i>Planer</button>
-  <button data-go="settings"><i>⚙</i>Einstellungen</button>
+  <div class="side-brand" onclick="App.home()"><img src="icons/logo.png" alt=""><div><b id="sideName">Oséa</b><em>Cutter</em></div></div>
+  <button class="side-cta" data-go="new">＋ Neues Reel</button>
+  <div class="grp" data-grp="start">
+    <button class="gh" type="button"><span class="gt">Übersicht</span><span class="car">⌄</span></button>
+    <div class="gi">
+      <button data-go="home"><i>▣</i>Meine Reels</button>
+      <button data-go="text"><i>T</i>Text-Reel ohne Sprechen</button>
+    </div>
+  </div>
+  <div class="grp" data-grp="schnitt">
+    <button class="gh" type="button"><span class="n">01</span><span class="gt">Schnitt &amp; Ton</span><span class="car">⌄</span></button>
+    <div class="gi">
+      <button data-go="schnitt"><i>✂</i>Wörter antippen</button>
+      <button data-go="schnitt:board"><i>▦</i>Storyboard</button>
+      <button data-go="extras:sec-musik"><i>♪</i>Musik</button>
+      <button data-go="extras:sec-sfx"><i>◉</i>Geräusche</button>
+    </div>
+  </div>
+  <div class="grp" data-grp="text">
+    <button class="gh" type="button"><span class="n">02</span><span class="gt">Text im Bild</span><span class="car">⌄</span></button>
+    <div class="gi">
+      <button data-go="look:sec-look"><i>Aa</i>Untertitel-Look</button>
+      <button data-go="hook:sec-hook"><i>❝</i>Hooks</button>
+      <button data-go="hook:sec-end"><i>▭</i>Endtafel</button>
+    </div>
+  </div>
+  <div class="grp" data-grp="gestalt">
+    <button class="gh" type="button"><span class="n">03</span><span class="gt">Gestaltung</span><span class="car">⌄</span></button>
+    <div class="gi">
+      <button data-go="look:sec-bild"><i>◐</i>Bild &amp; Zoom</button>
+      <button data-go="look:sec-licht"><i>☀</i>Licht &amp; Farbe</button>
+      <button data-go="extras:sec-broll"><i>▶</i>B-Roll &amp; Bilder</button>
+      <button data-go="extras:sec-sticker"><i>★</i>Sticker &amp; GIFs</button>
+    </div>
+  </div>
+  <div class="grp" data-grp="fertig">
+    <button class="gh" type="button"><span class="n">04</span><span class="gt">Fertig machen</span><span class="car">⌄</span></button>
+    <div class="gi">
+      <button data-go="hook:sec-caption"><i>✎</i>Caption</button>
+      <button data-go="export:sec-cover"><i>▧</i>Cover</button>
+      <button data-go="export:sec-render"><i>⬇</i>Reel erstellen</button>
+      <button data-go="export:sec-versions"><i>⧉</i>Versionen &amp; Serie</button>
+    </div>
+  </div>
+  <div class="grp" data-grp="posten">
+    <button class="gh" type="button"><span class="n">05</span><span class="gt">Posten &amp; Planen</span><span class="car">⌄</span></button>
+    <div class="gi">
+      <button data-go="export:sec-tests"><i>⚖</i>Test-Reels</button>
+      <button data-go="carousel"><i>▤</i>Karussell</button>
+      <button data-go="plan"><i>◷</i>Content-Planer</button>
+    </div>
+  </div>
+  <div class="grp" data-grp="marke">
+    <button class="gh" type="button"><span class="gt">Marke</span><span class="car">⌄</span></button>
+    <div class="gi">
+      <button data-go="brand"><i>♢</i>Meine Marke</button>
+      <button data-go="settings"><i>⚙</i>Einstellungen</button>
+    </div>
+  </div>
 </aside>
 <div class="side-back" id="sideBack"></div>
 <!-- Startseite -->
 <main id="view-home" class="view">
   <section class="hero">
-    <h1>Du sprichst. Das Studio schneidet.</h1>
-    <p class="sub">Video rein, Ähs und Pausen raus, Untertitel drauf, fertig für Instagram.</p>
+    <div class="eyebrow">Oséa Cutter · Dein Reel-Studio</div>
+    <h1>Du sprichst. <em>Das Studio</em> schneidet.</h1>
+    <p class="sub">Video rein, Ähs und Pausen raus, Untertitel in deinem Look, fertig für Instagram.</p>
+    <div class="steps4">
+      <div><span>1</span><b>Video rein</b><small>Einmal filmen, hochladen.</small></div>
+      <div><span>2</span><b>Wort antippen</b><small>Raus, was stört.</small></div>
+      <div><span>3</span><b>Look wählen</b><small>In deinen Farben.</small></div>
+      <div><span>4</span><b>Einplanen</b><small>Caption steht schon da.</small></div>
+    </div>
   </section>
 
   <section class="card">
-    <h2>1. Wie soll geschnitten werden?</h2>
+    <div class="eyebrow">Schritt 1</div><h2>Wie soll <em>geschnitten</em> werden?</h2>
     <div class="modes" id="modes"></div>
   </section>
 
   <div class="banner hidden" id="tplBanner"></div>
   <section class="card">
-    <h2>2. Video auswählen</h2>
+    <div class="eyebrow">Schritt 2</div><h2>Dein <em>Video</em></h2>
     <label class="drop" id="drop">
       <input type="file" id="file" accept="video/*" hidden>
       <div class="drop-inner">
@@ -91,13 +132,13 @@
   </section>
 
   <section class="card">
-    <h2>Kein Talking-Head-Video?</h2>
+    <div class="eyebrow">Ohne Sprechen</div><h2>Kein Talking-Head? <em>Text-Reel.</em></h2>
     <p class="sub">Mach ein Text-Reel: Hintergrund-Video oder Bilder, Texte nacheinander, Musik.</p>
     <div class="row"><button class="primary" onclick="App.openTextReels()">Text-Reel erstellen</button></div>
   </section>
 
   <section class="card">
-    <h2>Meine Reels</h2>
+    <div class="eyebrow">Weiterarbeiten</div><h2>Meine <em>Reels</em></h2>
     <div id="projects" class="projects"></div>
   </section>
 </main>
@@ -134,11 +175,11 @@
     <div class="right">
       <input class="title-input" id="projName" onchange="App.rename(this.value)">
       <div class="tabs" id="tabs">
-        <button data-tab="schnitt" class="active">1 · Schnitt</button>
-        <button data-tab="look">2 · Look</button>
-        <button data-tab="extras">3 · Extras</button>
-        <button data-tab="hook">4 · Hook &amp; Caption</button>
-        <button data-tab="export">5 · Fertig</button>
+        <button data-tab="schnitt" class="active"><span>01</span>Schnitt</button>
+        <button data-tab="look"><span>02</span>Look</button>
+        <button data-tab="extras"><span>03</span>Extras</button>
+        <button data-tab="hook"><span>04</span>Texte</button>
+        <button data-tab="export"><span>05</span>Fertig</button>
       </div>
 
       <!-- Schnitt -->
@@ -251,7 +292,7 @@
 
       <!-- Hook -->
       <section class="tab hidden" id="tab-hook">
-        <h3 id="sec-hook">Hook (Text oben am Anfang)</h3>
+        <h3 id="sec-hook">Dein Hook <small>Text oben, in den ersten Sekunden</small></h3>
         <textarea id="hookText" rows="2" placeholder="z. B. Der Fehler, den 90 % beim Posten machen"></textarea>
         <div class="grid2">
           <label>Wie lange sichtbar
@@ -271,6 +312,7 @@
           <button onclick="App.kiHooks()" id="btnHooks">✨ Hook-Ideen</button>
           <button class="ghost" onclick="App.freeHooks()">Neue Vorlagen mischen</button>
         </div>
+        <div class="hookhead hidden" id="hookHead"><div class="eyebrow">Ideen</div><b>Sechs Hooks</b> <span class="hint">Tipp einen an, er landet sofort im Reel.</span></div>
         <div id="hookIdeas" class="ideas"></div>
 
         <h3 id="sec-end">Endtafel (Schlusskarte)</h3>
@@ -308,7 +350,7 @@
           <div id="coverBox" class="hidden"><img id="coverImg" class="cover"><a class="btn ghost" id="dlCover">⬇ Cover herunterladen</a></div>
         </div>
 
-        <h3 id="sec-tests">Test-Reels (bis zu 5 Varianten)</h3>
+        <h3 id="sec-tests">Test-Reels <small>Ein Reel, bis zu fünf Hooks</small></h3>
         <p class="hint">Gleicher Inhalt, aber anderer Hook oder Look. Poste sie als Test-Reels in Instagram und schau, welche am besten läuft.</p>
         <div id="varList" class="itemlist"></div>
         <div class="row wrap">
@@ -365,7 +407,7 @@
 <!-- Text-Reel -->
 <main id="view-text" class="view hidden">
   <div id="trHome">
-    <section class="hero"><h1>Text-Reel</h1><p class="sub">Kein Sprechen nötig: Hintergrund-Video, Bilder oder deine Farbe, dazu Texte nacheinander und Musik.</p></section>
+    <section class="hero"><div class="eyebrow">Ohne Sprechen</div><h1>Text-<em>Reel</em></h1><p class="sub">Kein Sprechen nötig: Hintergrund-Video, Bilder oder deine Farbe, dazu Texte nacheinander und Musik.</p></section>
     <section class="card"><div class="row"><button class="primary" onclick="App.newTextReel()">＋ Neues Text-Reel</button></div></section>
     <section class="card"><h2>Meine Text-Reels</h2><div id="trList" class="projects"></div></section>
   </div>
@@ -426,7 +468,7 @@
 <!-- Karussell-Studio -->
 <main id="view-carousel" class="view hidden">
   <div id="carHome">
-    <section class="hero"><h1>Karussell-Studio</h1><p class="sub">Folien im Format 4:5, in deinen Farben. Fertig zum Posten.</p></section>
+    <section class="hero"><div class="eyebrow">Ein Video, mehr Posts</div><h1>Karussell-<em>Studio</em></h1><p class="sub">Folien im Format 4:5, in deinen Farben. Fertig zum Posten.</p></section>
     <section class="card">
       <h2>Neues Karussell</h2>
       <div class="row"><button class="primary" onclick="App.newCarousel()">Leeres Karussell</button></div>
@@ -483,7 +525,7 @@
 
 <!-- Planer -->
 <main id="view-plan" class="view hidden">
-  <section class="hero"><h1>Planer</h1><p class="sub" id="planStats"></p></section>
+  <section class="hero"><div class="eyebrow">Posten &amp; Planen</div><h1>Content <em>einplanen</em></h1><p class="sub" id="planStats"></p></section>
   <section class="card">
     <div class="row" style="justify-content:space-between;align-items:center">
       <button class="round" id="planPrev">‹</button><h2 id="planMonth" style="margin:0"></h2><button class="round" id="planNext">›</button>
@@ -532,7 +574,12 @@
 <!-- Einstellungen -->
 <div class="modal hidden" id="settings">
   <div class="modal-box">
-    <h2>Einstellungen</h2>
+    <div class="brandhead" id="sec-brand">
+      <div class="eyebrow">Meine Marke</div>
+      <h2>Einmal festlegen. <em>Jedes Reel</em> nutzt es.</h2>
+      <div class="swatch" id="brandSwatch"></div>
+    </div>
+    <h3>Einstellungen</h3>
     <div class="grid2">
       <label>Name der App <input id="s_appName"></label>
       <label>Dein Instagram-Name <input id="s_handle" placeholder="@deinname"></label>
