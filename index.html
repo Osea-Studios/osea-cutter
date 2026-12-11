@@ -58,7 +58,8 @@
   <div class="grp" data-grp="text">
     <button class="gh" type="button"><span class="n">02</span><span class="gt">Text im Bild</span><span class="car">⌄</span></button>
     <div class="gi">
-      <button data-go="look:sec-look"><i>Aa</i>Untertitel-Look</button>
+      <button data-go="look:sec-mood"><i>◈</i>Dein Look</button>
+      <button data-go="look:sec-look"><i>Aa</i>Untertitel</button>
       <button data-go="hook:sec-hook"><i>❝</i>Hooks</button>
       <button data-go="hook:sec-end"><i>▭</i>Endtafel</button>
     </div>
@@ -228,7 +229,11 @@
         <div class="tool-row"><span class="lbl">Stil übernehmen von:</span>
           <select id="copyFrom"><option value="">anderes Reel wählen …</option></select>
           <button class="ghost" onclick="App.copyStyleFrom()">Übernehmen</button></div>
-        <h3 id="sec-look">Untertitel-Stil</h3>
+        <h3 id="sec-mood">Dein Look <small>Ein Tipp: Schrift, Licht, Farbe und Zoom passen zusammen.</small></h3>
+        <div class="row wrap" id="moodKats"></div>
+        <div class="moods" id="moods"></div>
+        <div class="row"><button class="ghost" onclick="App.saveMood()">＋ Aktuellen Look speichern</button></div>
+        <h3 id="sec-look">Untertitel im Detail</h3>
         <div class="row wrap" id="lookKats"></div>
         <div class="looks" id="looks"></div>
         <label class="check"><input type="checkbox" id="subOn"> Untertitel anzeigen</label>

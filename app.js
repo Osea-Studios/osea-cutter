@@ -52,6 +52,23 @@ const LOOKS = [
   { id: "rasantbox", kat: "Laut", name: "Rasant", beschreibung: "Ein Wort pro Moment auf Farbfläche", fontSize: 100, oneWord: true, highlight: false, uppercase: true, box: true, boxPadding: 18 },
 ];
 
+// Komplett-Looks nach Stimmung: Untertitel + Licht & Farbe + Zoom (+ Musik). Ein Tipp, alles sitzt.
+const MOODS = [
+  { id: "morgenruhe", kat: "Ruhig", name: "Morgenruhe", desc: "Leise Schrift, weiches Licht", look: "osea", filter: "weich", zoom: "aus", music: "ruhig" },
+  { id: "stille", kat: "Ruhig", name: "Stille", desc: "Kaum Text, nichts lenkt ab", look: "leise", filter: "original", zoom: "aus" },
+  { id: "kerzenschein", kat: "Gemütlich", name: "Kerzenschein", desc: "Warm wie der Abend", look: "kursiv", filter: "warm", zoom: "aus", music: "ruhig" },
+  { id: "kakao", kat: "Gemütlich", name: "Kakao-Abend", desc: "Helle Box, warme Farben", look: "oseabox", filter: "film", zoom: "sanft" },
+  { id: "leinen", kat: "Editorial", name: "Leinen", desc: "Edel, gedämpfte Farben", look: "editorial", filter: "film", zoom: "aus" },
+  { id: "titel", kat: "Editorial", name: "Titelseite", desc: "Wie ein Magazin", look: "magazin", filter: "weich", zoom: "sanft" },
+  { id: "erklaert", kat: "Erklären & Coaching", name: "Klar erklärt", desc: "Viel Text, gut lesbar", look: "zweizeilig", filter: "klar", zoom: "sanft" },
+  { id: "tippkarte", kat: "Erklären & Coaching", name: "Tipp-Karte", desc: "Markenbox, aktives Wort", look: "box", filter: "original", zoom: "sanft" },
+  { id: "notizbuch", kat: "Verspielt", name: "Notizbuch", desc: "Locker, wie handnotiert", look: "notiz", filter: "warm", zoom: "sanft", music: "hell" },
+  { id: "leicht", kat: "Verspielt", name: "Leicht & froh", desc: "Wörter hüpfen mit", look: "bounce", filter: "klar", zoom: "sanft", music: "hell" },
+  { id: "plauder", kat: "Laut & klar", name: "Plauder-Modus", desc: "Schnell, groß, mit Whoosh", look: "pop", filter: "klar", zoom: "stark", music: "beat", whoosh: true },
+  { id: "einwort", kat: "Laut & klar", name: "Ein Wort", desc: "Immer nur ein Wort, riesig", look: "wort", filter: "klar", zoom: "stark", music: "beat" },
+];
+let moodKat = "Alle";
+
 const S = { settings: null, looks: LOOKS, fonts: [], project: null, segments: [], kept: [], clickMode: "menu",
             vids: [], vi: 0, prepFor: -1, vstyle: "", neutral: (st) => !(+st.brightness) && (st.contrast ?? 1) == 1 && (st.saturation ?? 1) == 1 && !(+st.sepia),
             cutMode: "natuerlich", saveTimer: null, srcUrl: null, resultUrl: null, chunks: null,
@@ -744,11 +761,55 @@ function lookDemo(l, st) {
   const ch = chunkWords(words, l.oneWord ? 1 : (l.wordsPerLine || 4));
   drawOverlay(big.getContext("2d"), l.oneWord ? 0.1 : 1.1, ch, l, { ...st, position: 50, sizeScale: 1, subtitles: true }, null);
   const c = document.createElement("canvas"); c.width = 540; c.height = 200;
-  const x = c.getContext("2d"); const g = x.createLinearGradient(0, 0, 540, 200); g.addColorStop(0, "#8a8079"); g.addColorStop(1, "#3b3430");
+  const x = c.getContext("2d"); const g = x.createLinearGradient(0, 0, 540, 200); g.addColorStop(0, "#c9a28c"); g.addColorStop(0.5, "#8d6f63"); g.addColorStop(1, "#3b2a28");
   x.fillStyle = g; x.fillRect(0, 0, 540, 200); x.drawImage(big, 0, 760, 1080, 400, 0, 0, 540, 200);
   return c;
 }
+async function fillMoods() {
+  const own = (await kvGet("moods")) || [];
+  const all = [...MOODS, ...own.map(m => ({ ...m, kat: "Meine eigenen" }))];
+  const kats = ["Alle", ...new Set(MOODS.map(m => m.kat)), "Meine eigenen"];
+  $("moodKats").innerHTML = "";
+  for (const k of kats) { const b = document.createElement("button"); b.className = "chip" + (k === moodKat ? " active" : ""); b.textContent = k; b.onclick = () => { moodKat = k; fillMoods(); }; $("moodKats").appendChild(b); }
+  const box = $("moods"); box.innerHTML = "";
+  const list = all.filter(m => moodKat === "Alle" || m.kat === moodKat);
+  if (!list.length) box.innerHTML = `<p class="hint">Noch keine eigenen Looks. Stell alles ein, wie du es magst, und tippe auf „Aktuellen Look speichern“.</p>`;
+  const st0 = S.project.style;
+  for (const m of list) {
+    const f = FILTERS.find(x => x.id === m.filter) || FILTERS[0];
+    const l = S.looks.find(x => x.id === m.look) || S.looks[0];
+    const d = document.createElement("div"); d.className = "mood" + (S.project.mood === m.id ? " active" : "");
+    const c = lookDemo(l, st0); const fs = { ...st0, ...f.v, ...(m.style || {}) };
+    c.style.filter = filterCss(fs);
+    const demo = document.createElement("div"); demo.className = "demo"; demo.appendChild(c); d.appendChild(demo);
+    d.insertAdjacentHTML("beforeend", `<b></b><p></p>${m.kat === "Meine eigenen" ? '<button class="x" title="Löschen">✕</button>' : ""}`);
+    d.querySelector("b").textContent = m.name; d.querySelector("p").textContent = m.desc || "";
+    d.onclick = (e) => {
+      if (e.target.closest(".x")) { kvPut("moods", own.filter(x => x.id !== m.id)).then(fillMoods); e.stopPropagation(); return; }
+      applyMood(m);
+    };
+    box.appendChild(d);
+  }
+}
+function applyMood(m) {
+  const p = S.project, st = p.style, f = FILTERS.find(x => x.id === m.filter) || FILTERS[0];
+  p.look = m.look; p.mood = m.id;
+  Object.assign(st, f.v, { filter: f.id, brightness: 0 }, m.style || {});
+  st.jumpZoom = m.zoom || "aus";
+  if (m.music && p.music && !p.music.src) { p.music.src = "built:" + m.music; p.music.vol = 0.16; fillExtras(); if (S.pa) setPreviewMusic(); }
+  if (m.whoosh && !p.sfx.some(x => x.auto)) whooshCuts();
+  rebuildChunks(); S.segVersion++; S.vstyle = ""; save(); fillLook(); fillMoods();
+  toast(`Look „${m.name}“ ist drin.` + (m.music ? " Musik kannst du unter Musik ändern." : ""));
+}
+async function saveMood() {
+  const name = (prompt("Wie soll dein Look heißen?", "Mein Look") || "").trim(); if (!name) return;
+  const st = S.project.style, own = (await kvGet("moods")) || [];
+  own.push({ id: "own-" + uid(), name, desc: "Dein eigener Look", look: S.project.look, filter: st.filter || "original", zoom: st.jumpZoom || "aus",
+    style: { brightness: st.brightness || 0, contrast: st.contrast ?? 1, saturation: st.saturation ?? 1, warmth: st.warmth || 0, sepia: st.sepia || 0, textColor: st.textColor, accentColor: st.accentColor, boxColor: st.boxColor, font: st.font, sizeScale: st.sizeScale, position: st.position } });
+  await kvPut("moods", own); moodKat = "Meine eigenen"; fillMoods(); toast("Gespeichert. Du findest ihn unter „Meine eigenen“.");
+}
 function fillLook() {
+  if (S.moodsFor !== S.project.id) { S.moodsFor = S.project.id; fillMoods(); }
   const st = S.project.style, box = $("looks"); box.innerHTML = "";
   const kats = ["Alle", ...new Set(S.looks.map(l => l.kat))];
   $("lookKats").innerHTML = "";
@@ -816,7 +877,7 @@ function showTab(name) {
   else if (S.cvV) { S.cvV.removeAttribute("src"); S.cvV.load(); S.cvV = null; } // Speicher freigeben
   document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
   document.querySelectorAll(".tab").forEach(t => t.classList.toggle("hidden", t.id !== "tab-" + name));
-  markSide({ schnitt: "schnitt", look: "look:sec-look", extras: "extras:sec-musik", hook: "hook:sec-hook", export: "export:sec-render" }[name]);
+  markSide({ schnitt: "schnitt", look: "look:sec-mood", extras: "extras:sec-musik", hook: "hook:sec-hook", export: "export:sec-render" }[name]);
 }
 // ------------------------------------------------------------ Teil 2: Felder, Versionen, Serie
 function ensureFields(p) {
@@ -1532,7 +1593,7 @@ async function goSide(go) {
 // ------------------------------------------------------------ Los geht's
 async function _debugWords(id, words) { const p = await getProject(id); p.words = words; p.status = "bereit"; await putProject(p); openProject(id); }
 window.App = { freeHooks, freeCaption, _stats: () => ({ swaps: S.swaps || 0, jumps: S.jumps || 0, segs: S.segments.length }), planThisReel: async () => { await saveNow(); pauseAll(); openPlanner({ title: S.project.name, kind: "Reel", ref: S.project.id, status: S.project.rendered ? "Fertig" : "In Arbeit", note: S.project.caption || "" }); },
-  reelToCarousel: async () => { try { pauseAll(); await carouselFromReel(S.project.name, transcriptText()); } catch (e) { toast(e.message, 7000); } }, addVariant, variantsFromIdeas, renderVariants, autoLight, copyStyleFrom, whooshCuts, addTextSticker, gifSearch, saveCover, newVersion, nextPart, dictNow, setBoard, retry, _debugWords, home, openSettings, closeSettings, saveSettings, retranscribe, goSide, togglePlay, resetCuts, kiHooks, kiCaption, copyCaption, render, cover, rename, shareReel };
+  reelToCarousel: async () => { try { pauseAll(); await carouselFromReel(S.project.name, transcriptText()); } catch (e) { toast(e.message, 7000); } }, addVariant, variantsFromIdeas, renderVariants, autoLight, copyStyleFrom, whooshCuts, addTextSticker, gifSearch, saveCover, newVersion, nextPart, dictNow, setBoard, retry, _debugWords, home, openSettings, closeSettings, saveSettings, retranscribe, goSide, saveMood, togglePlay, resetCuts, kiHooks, kiCaption, copyCaption, render, cover, rename, shareReel };
 (async function init() {
   try { await loadSettings(); } catch (e) { toast("Der Speicher im Browser ist nicht verfügbar (privates Surfen?)."); return; }
   try {
