@@ -2,7 +2,7 @@
 import { W, H, remapWords, chunkWords, drawOverlay, drawEndCard, drawSafeZones, zoomFor } from "./overlay.js";
 import { renderReel, pickMime, loadMedia } from "./render.js";
 import { decodeLong } from "./audio-extract.js";
-import { hookIdeas, guessTopic, captionDraft } from "./hooks.js";
+import { hookIdeas, guessTopic, captionDraft, hookCards, HOOK_KINDS, captionBuild, CAPTION_STYLES } from "./hooks.js";
 import { PROFILE_TEXT, TABOO_TEXT, KEYWORDS_TEXT, HASHTAGS_TEXT, THEMES, findTaboo, matchTheme } from "./profil.js";
 import { initTextReel } from "./textreel.js";
 import { initStudio, openPlanner, carouselFromReel } from "./studio.js";
@@ -52,7 +52,7 @@ const LOOKS = [
   { id: "rasantbox", kat: "Laut", name: "Rasant", beschreibung: "Ein Wort pro Moment auf Farbfläche", fontSize: 100, oneWord: true, highlight: false, uppercase: true, box: true, boxPadding: 18 },
 ];
 
-const S = { settings: null, looks: LOOKS, fonts: [], project: null, segments: [], kept: [], clickMode: "cut",
+const S = { settings: null, looks: LOOKS, fonts: [], project: null, segments: [], kept: [], clickMode: "menu",
             vids: [], vi: 0, prepFor: -1, vstyle: "", neutral: (st) => !(+st.brightness) && (st.contrast ?? 1) == 1 && (st.saturation ?? 1) == 1 && !(+st.sepia),
             cutMode: "natuerlich", saveTimer: null, srcUrl: null, resultUrl: null, chunks: null,
             media: new Map(), mediaDispose: [], mediaVer: 0, sel: null, boxes: [], pa: null };
@@ -394,7 +394,7 @@ function autoMark(words) {
   }
 }
 
-function computeSegments(words, mode, duration) {
+function computeSegments(words, mode, duration, extra = {}) {
   const m = CUT_MODES[mode] || CUT_MODES.natuerlich;
   const kept = words.map((w, i) => ({ ...w, i })).filter(w => !w.cut);
   if (!kept.length) return [];
@@ -414,7 +414,7 @@ function computeSegments(words, mode, duration) {
     if (w.i === prev.i + 1 && gap <= m.maxGap) { prev = w; continue; }
     const half = Math.max(0, gap / 2);
     segs.push([a, prev.e + Math.min(m.padA, half)]);
-    a = w.s - Math.min(m.padB, half);
+    a = Math.max(prev.e, w.s - Math.min(m.padB, half) - (extra[w.i] || 0));
     prev = w;
   }
   segs.push([a, Math.min(duration || 1e9, prev.e + m.padA)]);
@@ -423,7 +423,7 @@ function computeSegments(words, mode, duration) {
 
 function recompute() {
   const p = S.project;
-  S.segments = computeSegments(p.words, S.cutMode, p.duration);
+  S.segments = computeSegments(p.words, S.cutMode, p.duration, p.cutPad || {});
   S.kept = p.words.filter(w => !w.cut);
   S.outLen = S.segments.reduce((s, [a, b]) => s + b - a, 0);
   const before = p.duration || 0;
@@ -431,7 +431,7 @@ function recompute() {
     (before ? ` · ${Math.max(0, Math.round((1 - S.outLen / before) * 100))} % kürzer` : "");
   if (S.wordEls) S.wordEls.forEach((el, i) => el.classList.toggle("cut", !!p.words[i].cut));
   S.segVersion = (S.segVersion || 0) + 1; rebuildChunks();
-  renderPauses();
+  renderPauses(); renderCutCheck();
 }
 function srcToOut(t) { // Zeit im Original -> Zeit im fertigen Reel
   let off = 0; for (const [a, b] of S.segments) { if (t < a) return off; if (t <= b) return off + t - a; off += b - a; } return off;
@@ -446,7 +446,7 @@ function renderWords() {
   const box = $("words"); box.innerHTML = ""; S.wordEls = [];
   S.project.words.forEach((w, i) => {
     const el = document.createElement("i");
-    el.className = "w" + (w.cut ? " cut" : "") + (w.auto ? " auto" : "") + (w.deleted ? " del" : "");
+    el.className = "w" + (w.cut ? " cut" : "") + (w.auto ? " auto" : "") + (w.deleted ? " del" : "") + (w.hi ? " hi" : "") + (w.zoom ? " zm" : "");
     el.textContent = w.t; el.dataset.i = i;
     if (w.auto) el.title = "Automatisch erkannt: " + w.auto;
     el.onclick = () => wordClick(i, el);
@@ -469,6 +469,7 @@ function renderPauses() {
 }
 function wordClick(i, el) {
   const w = S.project.words[i];
+  if (S.clickMode === "menu") return wordMenu(i, el);
   if (S.clickMode === "cut") { w.cut = !w.cut; if (!w.cut) delete w.auto; el.classList.toggle("auto", !!w.auto); recompute(); save(); }
   else if (S.clickMode === "play") { const v = vid(); v.currentTime = Math.max(0, w.s - 0.05); v.play(); }
   else if (S.clickMode === "edit") {
@@ -478,6 +479,90 @@ function wordClick(i, el) {
     el.onblur = done; el.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); el.blur(); } };
   }
 }
+// Wort antippen -> kleines Menü mit allem, was an diesem Wort passieren kann
+function wordMenu(i, el) {
+  closeWordMenu();
+  const w = S.project.words[i];
+  const m = document.createElement("div"); m.className = "wmenu"; m.id = "wmenu";
+  const quick = ["🔥", "✨", "💡", "❤️", "😂", "👀", "✅", "📌"];
+  m.innerHTML = `<div class="wm-head"><b></b><span class="mono">${fmt(srcToOut(w.s))}</span><button class="x" data-a="close">✕</button></div>
+    <div class="wm-row">
+      <button data-a="cut">${w.cut ? "↩ Wieder rein" : "✂ Rausschneiden"}</button>
+      <button data-a="play">▶ Ab hier</button>
+      <button data-a="edit">✎ Korrigieren</button>
+    </div>
+    <div class="wm-lbl">Effekt an diesem Wort</div>
+    <div class="wm-row">
+      <button data-a="hi" class="${w.hi ? "on" : ""}">★ Hervorheben</button>
+      <button data-a="zoom" class="${w.zoom ? "on" : ""}">🔍 Ranzoomen</button>
+    </div>
+    <div class="wm-lbl">Geräusch</div>
+    <div class="wm-row wm-small">${SFX.map(x => `<button data-sfx="${x.id}">${x.name}</button>`).join("")}</div>
+    <div class="wm-lbl">Emoji</div>
+    <div class="wm-row wm-emo">${quick.map(e => `<button data-emo="${e}">${e}</button>`).join("")}</div>`;
+  m.querySelector("b").textContent = "„" + w.t + "“";
+  const atWord = () => { const v = vid(); v.pause(); v.currentTime = Math.max(0, w.s + 0.01); };
+  m.onclick = (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    const a = b.dataset.a;
+    if (a === "close") return closeWordMenu();
+    if (a === "cut") { w.cut = !w.cut; if (!w.cut) delete w.auto; el.classList.toggle("auto", !!w.auto); recompute(); save(); return closeWordMenu(); }
+    if (a === "play") { closeWordMenu(); const v = vid(); v.currentTime = Math.max(0, w.s - 0.05); v.play(); return; }
+    if (a === "edit") { closeWordMenu(); const keep = S.clickMode; S.clickMode = "edit"; wordClick(i, el); S.clickMode = keep; return; }
+    if (a === "hi") { w.hi = !w.hi; el.classList.toggle("hi", !!w.hi); rebuildChunks(); S.segVersion++; save(); b.classList.toggle("on", !!w.hi); return; }
+    if (a === "zoom") { w.zoom = !w.zoom; el.classList.toggle("zm", !!w.zoom); rebuildChunks(); S.vstyle = ""; save(); b.classList.toggle("on", !!w.zoom); return; }
+    if (b.dataset.sfx) { atWord(); const x = SFX.find(y => y.id === b.dataset.sfx); addSfx(x.id, x.name); return closeWordMenu(); }
+    if (b.dataset.emo) { atWord(); addItem({ kind: "emoji", emoji: b.dataset.emo, size: 0.2, dur: 2, x: 0.5, y: 0.38 }); return closeWordMenu(); }
+  };
+  document.body.appendChild(m);
+  const r = el.getBoundingClientRect(), mw = Math.min(330, innerWidth - 20);
+  m.style.width = mw + "px";
+  m.style.left = Math.max(10, Math.min(innerWidth - mw - 10, r.left + r.width / 2 - mw / 2)) + "px";
+  const below = r.bottom + 8, h = m.offsetHeight;
+  m.style.top = (below + h < innerHeight - 10 ? below : Math.max(10, r.top - h - 8)) + "px";
+  el.classList.add("picked");
+  setTimeout(() => document.addEventListener("pointerdown", outsideWM, true), 0);
+}
+function outsideWM(e) { if (!e.target.closest("#wmenu")) closeWordMenu(); }
+function closeWordMenu() {
+  document.removeEventListener("pointerdown", outsideWM, true);
+  const m = $("wmenu"); if (m) m.remove();
+  document.querySelectorAll(".w.picked").forEach(x => x.classList.remove("picked"));
+}
+
+// An den Schnitten reinhören: jede Schnittstelle einzeln prüfen, bei Bedarf etwas mehr Luft lassen
+function renderCutCheck() {
+  const box = $("cutCheck"); if (!box || !S.project) return;
+  const p = S.project, ws = p.words; p.cutPad = p.cutPad || {};
+  const segs = S.segments; box.innerHTML = "";
+  $("cutCheckN").textContent = segs.length > 1 ? `${segs.length - 1} Schnitte` : "";
+  if (segs.length < 2) { box.innerHTML = `<p class="hint">Noch keine Schnitte.</p>`; return; }
+  let off = 0; const rows = [];
+  segs.forEach(([a, b], k) => {
+    if (k > 0) {
+      const nextW = ws.findIndex(w => !w.cut && w.s >= a - 0.001);
+      let prevW = -1; for (let j = ws.length - 1; j >= 0; j--) if (!ws[j].cut && ws[j].e <= a + 0.001) { prevW = j; break; }
+      if (nextW >= 0) {
+        const tight = nextW > 0 && ws[nextW - 1].cut && ws[nextW].s - ws[nextW - 1].e < 0.08;
+        rows.push({ t: off, nextW, prevW, tight });
+      }
+    }
+    off += b - a;
+  });
+  for (const r of rows.slice(0, 60)) {
+    const d = document.createElement("div"); d.className = "cutrow" + (r.tight ? " tight" : "");
+    const before = r.prevW >= 0 ? ws.slice(Math.max(0, r.prevW - 2), r.prevW + 1).filter(w => !w.cut).map(w => w.t).join(" ") : "";
+    const after = ws.slice(r.nextW, r.nextW + 3).filter(w => !w.cut).map(w => w.t).join(" ");
+    const extra = p.cutPad[r.nextW] || 0;
+    d.innerHTML = `<span class="mono">${fmt(r.t)}</span><span class="cr-txt"><i></i> <b>|</b> <i></i>${r.tight ? `<small>Der Anfang von „${esc(ws[r.nextW].t)}“ klingt evtl. abgeschnitten.</small>` : ""}</span>
+      <button class="ghost small" data-a="hear">▶ Anhören</button><button class="ghost small" data-a="more">+0,1 s${extra ? " (" + extra.toFixed(1).replace(".", ",") + ")" : ""}</button>`;
+    const [i1, i2] = d.querySelectorAll("i"); i1.textContent = "… " + before; i2.textContent = after + " …";
+    d.querySelector('[data-a=hear]').onclick = () => { const v = vid(); v.currentTime = outToSrc(Math.max(0, r.t - 1.5)); v.play(); };
+    d.querySelector('[data-a=more]').onclick = () => { p.cutPad[r.nextW] = Math.min(0.5, +(extra + 0.1).toFixed(2)); recompute(); save(); toast("Etwas mehr Luft gelassen. Hör nochmal rein."); };
+    box.appendChild(d);
+  }
+}
+
 function resetCuts(auto) {
   S.project.words.forEach(w => { w.cut = false; delete w.auto; });
   if (auto) autoMark(S.project.words);
@@ -594,7 +679,7 @@ function tick() {
     $("timeLbl").textContent = fmt(o) + " / " + fmt(S.outLen);
     $("playBtn").textContent = v.paused ? "▶" : "❚❚";
     const segI = S.segments.findIndex(([a, b]) => v.currentTime >= a - 0.001 && v.currentTime < b);
-    const vs = `scale(${zoomFor(segI, p.style)})|` + (S.neutral(p.style) ? "none" : filterCss(p.style));
+    const vs = `scale(${zoomFor(segI, p.style, o, S.outWords)})|` + (S.neutral(p.style) ? "none" : filterCss(p.style));
     if (vs !== S.vstyle) { // nur ändern, wenn sich etwas geändert hat (spart auf dem iPad viel Rechenzeit)
       S.vstyle = vs; const [tf, fl] = vs.split("|");
       S.vids.forEach(x => { x.style.transform = tf; x.style.filter = fl; });
@@ -719,9 +804,11 @@ function fillHook() {
   $("kiHint").textContent = S.settings.hasApiKey ? "Mit deinem Claude-Schlüssel schreibt Claude die Texte passend zu deinem Video." : "Ohne Claude-Schlüssel kommen Hooks und Caption aus meinen Vorlagen, kostenlos. Mit Schlüssel (Einstellungen) schreibt Claude sie passend zu deinem Video.";
   $("hookTopic").value = S.project.topic || "";
   $("hookThemes").innerHTML = "";
-  for (const k of Object.keys(THEMES)) { const b = document.createElement("button"); b.className = "chip"; b.textContent = k; b.onclick = () => { $("hookTopic").value = k; freeHooks(); }; $("hookThemes").appendChild(b); }
+  for (const k of Object.keys(THEMES)) { const b = document.createElement("button"); b.className = "chip" + ((S.project.topic || "") === k ? " active" : ""); b.textContent = k; b.onclick = () => { $("hookTopic").value = k; document.querySelectorAll("#hookThemes .chip").forEach(x => x.classList.toggle("active", x === b)); freeHooks(); }; $("hookThemes").appendChild(b); }
   tabooCheck("hookText", h.text); tabooCheck("caption", S.project.caption); tabooCheck("endText", (endOf().text || "") + " " + (endOf().sub || ""));
   $("hookIdeas").innerHTML = ""; $("hookHead").classList.add("hidden");
+  fillHookKinds(); fillCaptionBox();
+  if (S.project.words && S.project.words.length) freeHooks();
 }
 function showTab(name) {
   $("ov").classList.toggle("drag", name === "extras");
@@ -1173,13 +1260,31 @@ function showHookIdeas(list) {
   $("hookIdeas").innerHTML = "";
   $("hookHead").classList.toggle("hidden", !list.length);
   $("hookHead").querySelector("b").textContent = ["", "Ein Hook", "Zwei Hooks", "Drei Hooks", "Vier Hooks", "Fünf Hooks", "Sechs Hooks", "Sieben Hooks", "Acht Hooks"][list.length] || list.length + " Hooks";
-  for (const h of list) { const x = document.createElement("button"); x.className = "idea"; x.textContent = h; x.onclick = () => { $("hookText").value = h; S.project.hook.text = h; save(); tabooCheck("hookText", h); document.querySelectorAll("#hookIdeas .idea").forEach(y => y.classList.toggle("picked", y === x)); }; if (h === S.project.hook.text) x.classList.add("picked"); $("hookIdeas").appendChild(x); }
+  for (const it of list) { const h = typeof it === "string" ? it : it.text; const x = document.createElement("button"); x.className = "idea"; x.textContent = h; if (it.kat) x.dataset.kat = it.kat; x.onclick = () => { $("hookText").value = h; S.project.hook.text = h; save(); tabooCheck("hookText", h); document.querySelectorAll("#hookIdeas .idea").forEach(y => y.classList.toggle("picked", y === x)); }; if (h === S.project.hook.text) x.classList.add("picked"); $("hookIdeas").appendChild(x); }
 }
 function topicNow() { const t = $("hookTopic").value.trim() || matchTheme(transcriptText()) || guessTopic(transcriptText()); $("hookTopic").value = t; S.project.topic = t; save(); return t; }
-function freeHooks() { showHookIdeas(hookIdeas(topicNow(), 6, S.settings.taboo)); }
+let hookKind = "Gemischt";
+function freeHooks() { showHookIdeas(hookCards(topicNow(), hookKind, 6, S.settings.taboo)); }
+function fillHookKinds() {
+  $("hookKinds").innerHTML = "";
+  for (const k of ["Gemischt", ...Object.keys(HOOK_KINDS)]) {
+    const b = document.createElement("button"); b.className = "chip" + (k === hookKind ? " active" : ""); b.textContent = k;
+    b.onclick = () => { hookKind = k; fillHookKinds(); freeHooks(); }; $("hookKinds").appendChild(b);
+  }
+}
+function capOpts() { const p = S.project; p.capOpts = p.capOpts || { style: "Frage an dich", tags: true, kws: true, keyword: "" }; return p.capOpts; }
+function fillCaptionBox() {
+  const o = capOpts(); $("capStyles").innerHTML = "";
+  for (const k of CAPTION_STYLES) { const b = document.createElement("button"); b.className = "chip" + (k === o.style ? " active" : ""); b.textContent = k; b.onclick = () => { o.style = k; save(); fillCaptionBox(); freeCaption(); }; $("capStyles").appendChild(b); }
+  $("capTags").checked = o.tags; $("capKws").checked = o.kws; $("capKeyword").value = o.keyword || "";
+  $("capTags").onchange = (e) => { o.tags = e.target.checked; save(); };
+  $("capKws").onchange = (e) => { o.kws = e.target.checked; save(); };
+  $("capKeyword").oninput = (e) => { o.keyword = e.target.value; save(); };
+}
 function freeCaption() {
   const st = S.settings;
-  const text = captionDraft({ topic: topicNow(), transcript: transcriptText(), hook: S.project.hook.text, keywords: st.keywords, hashtags: st.hashtags, taboo: st.taboo });
+  const o = capOpts();
+  const text = captionBuild({ style: o.style, keyword: o.keyword, withTags: o.tags, withKeywords: o.kws, topic: topicNow(), transcript: transcriptText(), hook: S.project.hook.text, keywords: st.keywords, hashtags: st.hashtags, taboo: st.taboo });
   tabooCheck("caption", text);
   $("caption").value = text; S.project.caption = text; save(); toast("Vorschlag eingefügt. Pass ihn gern noch an.");
 }
@@ -1427,7 +1532,7 @@ async function goSide(go) {
 // ------------------------------------------------------------ Los geht's
 async function _debugWords(id, words) { const p = await getProject(id); p.words = words; p.status = "bereit"; await putProject(p); openProject(id); }
 window.App = { freeHooks, freeCaption, _stats: () => ({ swaps: S.swaps || 0, jumps: S.jumps || 0, segs: S.segments.length }), planThisReel: async () => { await saveNow(); pauseAll(); openPlanner({ title: S.project.name, kind: "Reel", ref: S.project.id, status: S.project.rendered ? "Fertig" : "In Arbeit", note: S.project.caption || "" }); },
-  reelToCarousel: async () => { try { pauseAll(); await carouselFromReel(S.project.name, transcriptText()); } catch (e) { toast(e.message, 7000); } }, addVariant, variantsFromIdeas, renderVariants, autoLight, copyStyleFrom, whooshCuts, addTextSticker, gifSearch, saveCover, newVersion, nextPart, dictNow, setBoard, retry, _debugWords, home, openSettings, closeSettings, saveSettings, retranscribe, togglePlay, resetCuts, kiHooks, kiCaption, copyCaption, render, cover, rename, shareReel };
+  reelToCarousel: async () => { try { pauseAll(); await carouselFromReel(S.project.name, transcriptText()); } catch (e) { toast(e.message, 7000); } }, addVariant, variantsFromIdeas, renderVariants, autoLight, copyStyleFrom, whooshCuts, addTextSticker, gifSearch, saveCover, newVersion, nextPart, dictNow, setBoard, retry, _debugWords, home, openSettings, closeSettings, saveSettings, retranscribe, goSide, togglePlay, resetCuts, kiHooks, kiCaption, copyCaption, render, cover, rename, shareReel };
 (async function init() {
   try { await loadSettings(); } catch (e) { toast("Der Speicher im Browser ist nicht verfügbar (privates Surfen?)."); return; }
   try {

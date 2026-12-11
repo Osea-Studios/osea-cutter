@@ -195,15 +195,18 @@
         <div id="board" class="board hidden"></div>
         <div id="textView">
         <div class="tool-row">
-          <span class="lbl">Klick auf ein Wort:</span>
+          <span class="lbl">Wort antippen:</span>
           <div class="seg" id="clickMode">
-            <button data-m="cut" class="active">✂ raus / rein</button>
-            <button data-m="play">▶ ab hier abspielen</button>
-            <button data-m="edit">✎ Text korrigieren</button>
+            <button data-m="menu" class="active">☰ Menü</button>
+            <button data-m="cut">✂ Schnell</button>
+            <button data-m="play">▶ Abspielen</button>
+            <button data-m="edit">✎ Korrigieren</button>
           </div>
         </div>
         <div class="words" id="words"></div>
         <div class="legend">
+          <span><i class="w hi">Wort</i> = hervorgehoben</span>
+          <span><i class="w zm">Wort</i> = Zoom</span>
           <span><i class="w cut">durchgestrichen</i> = wird rausgeschnitten</span>
           <span><i class="w auto cut">Füllwort</i> = von mir automatisch erkannt</span>
           <span><i class="pause">⏸ 1,2 s</i> = Pause wird gekürzt</span>
@@ -214,6 +217,9 @@
           <button class="ghost" onclick="App.dictNow()">Wörterbuch anwenden</button>
           <button class="ghost" onclick="App.retranscribe()">Text neu erkennen</button>
         </div>
+        <h3 id="sec-cuts">An den Schnitten reinhören <small id="cutCheckN"></small></h3>
+        <p class="hint">Jede Schnittstelle einzeln. Klingt ein Wort abgeschnitten, gib ihm mit „+0,1 s“ etwas mehr Luft.</p>
+        <div id="cutCheck" class="cutcheck"></div>
         </div>
       </section>
 
@@ -293,8 +299,21 @@
 
       <!-- Hook -->
       <section class="tab hidden" id="tab-hook">
-        <h3 id="sec-hook">Dein Hook <small>Text oben, in den ersten Sekunden</small></h3>
-        <textarea id="hookText" rows="2" placeholder="z. B. Der Fehler, den 90 % beim Posten machen"></textarea>
+        <h3 id="sec-hook">Und die Hooks? <small>Sechs bewährte Muster. Du tippst einen an.</small></h3>
+        <div class="stepl"><span>1</span>Worum geht's?</div>
+        <div class="row wrap" id="hookThemes"></div>
+        <input id="hookTopic" class="topicin" placeholder="oder selbst schreiben, z. B. Schwere Beine">
+        <div class="stepl"><span>2</span>Welche Art von Hook?</div>
+        <div class="row wrap" id="hookKinds"></div>
+        <div class="hookhead hidden" id="hookHead"><b>Sechs Hooks</b> <span class="hint">Tipp einen an, er landet sofort im Reel.</span></div>
+        <div id="hookIdeas" class="ideas"></div>
+        <div class="row wrap">
+          <button class="ghost" onclick="App.freeHooks()">↻ Sechs neue Hooks</button>
+          <button class="ghost" onclick="App.kiHooks()" id="btnHooks">✨ Mit Claude schreiben</button>
+        </div>
+        <div class="stepl"><span>3</span>Dein Hook <small>Keiner passt? Schreib deinen eigenen.</small></div>
+        <textarea id="hookText" rows="2" placeholder="z. B. Deine Beine fühlen sich abends an wie Blei?"></textarea>
+        <details class="more"><summary>Aussehen des Hooks</summary>
         <div class="grid2">
           <label>Wie lange sichtbar
             <select id="hookDur">
@@ -307,14 +326,8 @@
           <label>Schrift <select id="hookFont"></select></label>
           <label class="check"><input type="checkbox" id="hookUpper"> GROSSBUCHSTABEN</label>
         </div>
-        <label>Worum geht's? (Thema antippen oder selbst schreiben) <input id="hookTopic" placeholder="z. B. Schwere Beine"></label>
-        <div class="row wrap" id="hookThemes"></div>
-        <div class="row wrap">
-          <button onclick="App.kiHooks()" id="btnHooks">✨ Hook-Ideen</button>
-          <button class="ghost" onclick="App.freeHooks()">Neue Vorlagen mischen</button>
-        </div>
-        <div class="hookhead hidden" id="hookHead"><div class="eyebrow">Ideen</div><b>Sechs Hooks</b> <span class="hint">Tipp einen an, er landet sofort im Reel.</span></div>
-        <div id="hookIdeas" class="ideas"></div>
+        </details>
+        <div class="row end"><button onclick="App.goSide('look:sec-look')">Weiter zum Look →</button></div>
 
         <h3 id="sec-end">Endtafel (Schlusskarte)</h3>
         <textarea id="endText" rows="2" placeholder="z. B. Folge mir für mehr ehrliche Tipps"></textarea>
@@ -325,11 +338,24 @@
         </div>
         <div class="row"><button class="ghost" id="endPreview">Endtafel ansehen</button></div>
 
-        <h3 id="sec-caption">Caption (Text unter dem Post)</h3>
-        <textarea id="caption" rows="8" placeholder="Hier steht deine Caption. Du kannst sie selbst schreiben oder Claude fragen."></textarea>
+        <h3 id="sec-caption">Die Caption steht schon da <small>Mit deinem Keyword. Du wählst nur noch den Stil.</small></h3>
+        <div class="stepl"><span>1</span>Stil</div>
+        <div class="row wrap" id="capStyles"></div>
+        <div class="stepl"><span>2</span>Extras</div>
+        <div class="capx">
+          <label class="check"><input type="checkbox" id="capTags"> 3–5 Hashtags dazu</label>
+          <label class="check"><input type="checkbox" id="capKws"> KEYWORDS-Zeile dazu</label>
+          <label>Keyword für den Aufruf <input id="capKeyword" placeholder="z. B. ANKOMMEN"></label>
+        </div>
+        <div class="row wrap">
+          <button onclick="App.freeCaption()">3 · Caption schreiben lassen</button>
+          <button class="ghost" onclick="App.kiCaption()" id="btnCaption">✨ Mit Claude</button>
+        </div>
+        <div class="stepl"><span>4</span>Deine Caption</div>
+        <textarea id="caption" rows="9" placeholder="Hier steht deine Caption."></textarea>
         <div class="row">
-          <button onclick="App.kiCaption()" id="btnCaption">✨ Caption-Vorschlag</button>
           <button class="ghost" onclick="App.copyCaption()">Kopieren</button>
+          <button class="ghost" onclick="App.planThisReel()">In den Planer</button>
         </div>
         <p class="hint" id="kiHint"></p>
       </section>

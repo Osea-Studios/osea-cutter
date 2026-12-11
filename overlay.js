@@ -12,7 +12,7 @@ export function remapWords(words, segments) {
       const [a, b] = segments[i];
       if (a <= mid && mid <= b) {
         const s = starts[i] + Math.max(0, w.s - a), e = starts[i] + Math.min(b - a, w.e - a);
-        out.push({ t: w.t, s, e: Math.max(e, s + 0.05), i: words.indexOf(w), seg: i });
+        out.push({ t: w.t, s, e: Math.max(e, s + 0.05), i: words.indexOf(w), seg: i, hi: !!w.hi, zoom: !!w.zoom });
         break;
       }
     }
@@ -69,7 +69,7 @@ export function drawOverlay(ctx, t, chunks, look, style, hook, keep) {
       const fg = look.invert ? style.boxColor : style.textColor, bg = look.invert ? style.textColor : style.boxColor;
       let active = -1;
       if (look.highlight) for (let i = 0; i < ch.length; i++) if (t >= ch[i].s - 0.03 && (i + 1 < ch.length ? t < ch[i + 1].s : true)) active = i;
-      const items = ch.map((w, i) => { const text = look.uppercase ? w.t.toUpperCase() : look.lowercase ? w.t.toLowerCase().replace(/[.,!?;:]+$/, "") : w.t; return { text, w: ctx.measureText(text).width, i }; });
+      const items = ch.map((w, i) => { const text = look.uppercase ? w.t.toUpperCase() : look.lowercase ? w.t.toLowerCase().replace(/[.,!?;:]+$/, "") : w.t; const ow = ctx.measureText(text).width; return { text, w: w.hi ? ow * 1.14 : ow, ow, i, hi: w.hi }; });
       const { lines, space } = wrap(ctx, items, W - 180);
       const pad = look.box ? (look.boxPadding || 14) : 0;
       const lh = size * 1.22 + pad * 2 * (look.box ? 0.55 : 0);
@@ -84,6 +84,7 @@ export function drawOverlay(ctx, t, chunks, look, style, hook, keep) {
         for (const it of ln.items) {
           const isA = it.i === active;
           ctx.save();
+          if (it.hi) { ctx.translate(x + it.w / 2, y); ctx.scale(1.14, 1.14); ctx.translate(-(x + it.ow / 2), -y); }
           if (isA && look.pop) { const cx = x + it.w / 2; ctx.translate(cx, y); ctx.scale(1.12, 1.12); ctx.translate(-cx, -y); }
           if (!look.box && look.outline && !(isA && look.wordBox)) {
             ctx.lineWidth = look.outline * 2 * scale; ctx.strokeStyle = "rgba(0,0,0,0.92)";
@@ -95,7 +96,7 @@ export function drawOverlay(ctx, t, chunks, look, style, hook, keep) {
             ctx.fillStyle = style.accentColor; const px = size * 0.18;
             roundRect(ctx, x - px, y - size * 0.6, it.w + px * 2, size * 1.2, size * 0.18); ctx.fill(); ctx.restore();
             ctx.fillStyle = style.boxColor;
-          } else ctx.fillStyle = isA && !look.wordBox ? style.accentColor : fg;
+          } else ctx.fillStyle = (isA && !look.wordBox) || it.hi ? style.accentColor : fg;
           ctx.fillText(it.text, x, y);
           ctx.restore();
           x += it.w + space;
@@ -190,8 +191,10 @@ export function drawSafeZones(ctx) {
 }
 
 // Zoom-Sprünge: bei jedem Schnitt abwechselnd etwas näher ran (verdeckt die Schnitte)
-export function zoomFor(segIndex, style) {
-  const base = +style.zoom || 1, m = style.jumpZoom || "aus";
+export function zoomFor(segIndex, style, t, outWords) {
+  let base = +style.zoom || 1; const m = style.jumpZoom || "aus";
+  // Ranzoomen an einzelnen Wörtern: ab dem Wort bis zum nächsten Schnitt (höchstens 2,5 s)
+  if (outWords && t != null && segIndex >= 0 && outWords.some(w => w.zoom && w.seg === segIndex && t >= w.s - 0.02 && t < w.s + 2.5)) base *= 1.16;
   if (m === "aus" || segIndex < 0) return base;
   const f = m === "stark" ? 1.18 : 1.09;
   return segIndex % 2 === 1 ? base * f : base;

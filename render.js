@@ -73,7 +73,7 @@ export async function renderReel({ blob, segments, words, look, style, hook, end
     if (!running) return;
     const outT = endStart ? total : offset + Math.max(0, v.currentTime - segA);
     ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
-    drawFiltered(ctx, v, zoomFor(segI, style), style);
+    drawFiltered(ctx, v, zoomFor(segI, style, outT, outWords), style);
     syncItemVideos(outT, recording && !endStart, items, media);
     if (endStart) drawEndCard(ctx, end, style, (performance.now() - endStart) / 1000 / endDur);
     else {
