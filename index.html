@@ -212,6 +212,7 @@
           <button class="ghost" onclick="App.resetCuts(true)">Automatik neu anwenden</button>
           <button class="ghost" onclick="App.resetCuts(false)">Alles wieder rein</button>
           <button class="ghost" onclick="App.dictNow()">Wörterbuch anwenden</button>
+          <button class="ghost" onclick="App.retranscribe()">Text neu erkennen</button>
         </div>
         </div>
       </section>
@@ -585,10 +586,13 @@
       <label>Dein Instagram-Name <input id="s_handle" placeholder="@deinname"></label>
       <label>Spracherkennung
         <select id="s_whisperModel">
-          <option value="schnell">Schnell (Modell ca. 80 MB)</option>
-          <option value="genau">Genauer (Modell ca. 250 MB, langsamer)</option>
+          <option value="genau">Genau, auf dem iPad (einmal ca. 500 MB laden)</option>
+          <option value="schnell">Schnell, auf dem iPad (ungenauer)</option>
+          <option value="profi">Profi, am genauesten (kostenloses Groq-Konto)</option>
         </select></label>
+      <label>Groq-Schlüssel (nur für „Profi“) <input id="s_groqKey" type="password" autocomplete="off" placeholder="gsk_…"></label>
     </div>
+    <p class="hint">„Profi“ nutzt das große Whisper-Modell bei Groq: deutlich genauer und schneller. Dafür wird nur der Ton kurz an Groq geschickt. Ein Konto unter console.groq.com ist kostenlos.</p>
     <label>Dein Markenprofil (für Hooks, Captions und Claude)
       <textarea id="s_brand" rows="9"></textarea></label>
     <label>Niemals verwenden (ein Wort pro Zeile, die App warnt dich)

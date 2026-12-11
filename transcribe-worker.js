@@ -20,7 +20,8 @@ async function load(key) {
   const webgpu = !apple && !!(self.navigator && navigator.gpu && await navigator.gpu.requestAdapter().catch(() => null));
   const opts = {
     device: webgpu ? "webgpu" : "wasm",
-    dtype: webgpu ? { encoder_model: "fp32", decoder_model_merged: "q4" } : "q8",
+    // Der Encoder entscheidet über die Genauigkeit: nie stark gestaucht laden
+    dtype: webgpu ? { encoder_model: "fp32", decoder_model_merged: "q4" } : { encoder_model: "fp32", decoder_model_merged: "q8" },
     progress_callback: (p) => {
       if (p.status === "progress" && p.total) postMessage({ type: "download", file: p.file, loaded: p.loaded, total: p.total });
     },

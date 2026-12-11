@@ -119,6 +119,11 @@ async function loadSettings() {
       hashtags: HASHTAGS_TEXT, look: "osea", hookBg: "#F5F1EC", hookText: "#350E13", handle: saved.handle || "@oseastudios" });
     await kvPut("settings", saved);
   }
+  if (!saved.asrV2) { // genauere Spracherkennung als Standard
+    saved.asrV2 = true; if (!saved.whisperModel || saved.whisperModel === "schnell") saved.whisperModel = "genau";
+    if (!/Maderotherapie/i.test(saved.dictionary || "")) saved.dictionary = ((saved.dictionary || "Oséa") + "\nMaderotherapie\nLymphaktivierung\nKakaozeremonie\nOséa Studios\nMainz").trim();
+    await kvPut("settings", saved);
+  }
   S.settings = { ...DEFAULTS, ...saved };
   S.settings.hasApiKey = !!S.settings.apiKey;
   const custom = (await kvGet("fonts")) || [];
@@ -246,6 +251,14 @@ async function transcribe(p) {
   step("Ton lesen", { mb: Math.round(blob.size / 1e6), min: +((p.duration || 0) / 60).toFixed(1) });
   try { audio = await decodeAudio16k(blob, (x) => { $("prepMsg").textContent = `Ton wird gelesen … ${Math.round(x * 100)} %`; }); }
   catch (e) { throw new Error("Den Ton aus diesem Video konnte ich nicht lesen. Versuch es bitte mit einem .mp4 oder .mov vom iPhone."); }
+  if (S.settings.whisperModel === "profi") {
+    if (!S.settings.groqKey) toast("Für die Profi-Erkennung fehlt noch der Groq-Schlüssel (Einstellungen). Ich nehme solange die Erkennung auf dem iPad.", 8000);
+    else {
+      try { return await transcribeGroq(audio, p); }
+      catch (e) { toast("Profi-Erkennung ging nicht (" + e.message + "). Ich nehme die Erkennung auf dem iPad.", 9000); }
+    }
+  }
+  const model = S.settings.whisperModel === "schnell" ? "schnell" : "genau";
   if (!worker) worker = new Worker(new URL("./transcribe-worker.js", import.meta.url), { type: "module" });
   const files = {};
   return new Promise((ok, fail) => {
@@ -260,7 +273,7 @@ async function transcribe(p) {
       }
       if (m.type === "progress") { $("prepBar").style.width = Math.round(30 + m.value * 70) + "%"; $("prepMsg").textContent = `Ich höre zu und schreibe mit … ${Math.round(m.value * 100)} %`; }
       if (m.type === "chunk") { // Zwischenstand sichern: bricht etwas ab, geht es später hier weiter
-        p.partial = { words: [...(p.partial ? p.partial.words : []), ...m.words], upTo: m.upTo, model: S.settings.whisperModel };
+        p.partial = { words: [...(p.partial ? p.partial.words : []), ...m.words], upTo: m.upTo, model };
         putProject(p).catch(() => {});
       }
       if (m.type === "done") { ok([...(p.partial ? p.partial.words : [])]); worker.terminate(); worker = null; } // Speicher wieder freigeben
@@ -268,11 +281,71 @@ async function transcribe(p) {
     };
     worker.onerror = () => { worker = null; fail(new Error("Die Spracherkennung konnte nicht geladen werden. Bitte prüfe die Internetverbindung und lade die Seite neu.")); };
     step("Spracherkennung", { mb: Math.round(blob.size / 1e6), min: +((p.duration || 0) / 60).toFixed(1), model: S.settings.whisperModel });
-    const startAt = p.partial && p.partial.model === S.settings.whisperModel ? p.partial.upTo : 0;
+    const startAt = p.partial && p.partial.model === model ? p.partial.upTo : 0;
     if (!startAt) p.partial = null;
     else $("prepMsg").textContent = `Ich mache bei ${fmt(startAt)} weiter …`;
-    worker.postMessage({ audio, model: S.settings.whisperModel, startAt }, [audio.buffer]);
+    worker.postMessage({ audio, model, startAt }, [audio.buffer]);
   });
+}
+
+// Profi-Erkennung: Whisper large-v3 bei Groq (kostenloses Konto). Der Ton geht dafür kurz an Groq.
+function wavChunk(audio, a, b) {
+  const n = b - a, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+  const w = (o, str) => { for (let i = 0; i < str.length; i++) v.setUint8(o + i, str.charCodeAt(i)); };
+  w(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); w(8, "WAVE"); w(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, 16000, true); v.setUint32(28, 32000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, "data"); v.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) { const x = Math.max(-1, Math.min(1, audio[a + i])); v.setInt16(44 + i * 2, x < 0 ? x * 0x8000 : x * 0x7fff, true); }
+  return new Blob([buf], { type: "audio/wav" });
+}
+function asrPrompt() {
+  const dict = (S.settings.dictionary || "").split("\n").map(l => (l.split("=")[1] || l).trim()).filter(Boolean).slice(0, 25).join(", ");
+  return ("Äh, also, ähm, ich zeig dir heute, ähm, wie das geht. " + (dict ? "Wörter: " + dict + "." : "")).slice(0, 600);
+}
+async function transcribeGroq(audio, p) {
+  const SR = 16000, dur = audio.length / SR, step = 480; // 8-Minuten-Stücke (unter 25 MB)
+  const words = [];
+  for (let start = 0; start < dur; start += step) {
+    const from = Math.max(0, start - 1), a = Math.floor(from * SR), b = Math.min(audio.length, Math.floor((start + step + 1) * SR));
+    $("prepMsg").textContent = `Profi-Erkennung läuft … ${Math.round(start / dur * 100)} %`; $("prepBar").style.width = Math.round(10 + start / dur * 85) + "%";
+    const fd = new FormData();
+    fd.append("file", wavChunk(audio, a, b), "ton.wav"); fd.append("model", "whisper-large-v3"); fd.append("language", "de");
+    fd.append("response_format", "verbose_json"); fd.append("timestamp_granularities[]", "word"); fd.append("timestamp_granularities[]", "segment");
+    fd.append("temperature", "0"); fd.append("prompt", asrPrompt());
+    let r;
+    try { r = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", { method: "POST", headers: { Authorization: "Bearer " + S.settings.groqKey }, body: fd }); }
+    catch { throw new Error("keine Verbindung zu Groq"); }
+    if (!r.ok) { const t = await r.text().catch(() => ""); throw new Error(r.status === 401 ? "Schlüssel ungültig" : r.status === 429 ? "Tageslimit erreicht" : "Fehler " + r.status + " " + t.slice(0, 80)); }
+    const j = await r.json();
+    const last = start + step >= dur;
+    for (const x of j.words || []) {
+      const s = from + x.start, e = from + x.end, t = (x.word || "").trim();
+      if (!t || s < start - 0.05 || (!last && s >= start + step)) continue;
+      words.push({ t, s: +s.toFixed(3), e: +Math.max(e, s + 0.05).toFixed(3) });
+    }
+    // Satzzeichen aus den Abschnitten übernehmen (die Wortliste hat keine)
+    punctFromSegments(words, j.segments || [], from);
+  }
+  $("prepBar").style.width = "100%";
+  return words;
+}
+function punctFromSegments(words, segs, off) {
+  for (const sg of segs) {
+    const toks = (sg.text || "").trim().split(/\s+/).filter(Boolean);
+    const inSeg = words.filter(w => w.s >= off + sg.start - 0.3 && w.s < off + sg.end + 0.1 && !w._p);
+    let k = 0;
+    for (const w of inSeg) {
+      const pw = plain(w.t);
+      for (let j = k; j < Math.min(toks.length, k + 4); j++) if (plain(toks[j]) === pw) { w.t = toks[j]; w._p = 1; k = j + 1; break; }
+    }
+  }
+  for (const w of words) delete w._p;
+}
+async function retranscribe() {
+  if (!S.project) return;
+  if (!confirm("Text neu erkennen? Deine Schnitte im Text gehen dabei verloren.")) return;
+  pauseAll(); const p = await getProject(S.project.id);
+  p.status = "transkript"; p.partial = null; p.autoDone = false; p.words = []; await putProject(p);
+  openProject(p.id);
 }
 
 let currentId = null;
@@ -1282,7 +1355,7 @@ async function cover() {
 }
 
 // ------------------------------------------------------------ Einstellungen
-const SKEYS = ["taboo", "keywords", "hashtags", "handle", "giphyKey", "dictionary", "appName", "brand", "textColor", "accentColor", "boxColor", "hookBg", "hookText", "font", "whisperModel", "captionExamples"];
+const SKEYS = ["groqKey", "taboo", "keywords", "hashtags", "handle", "giphyKey", "dictionary", "appName", "brand", "textColor", "accentColor", "boxColor", "hookBg", "hookText", "font", "whisperModel", "captionExamples"];
 function openSettings() {
   fontOptions($("s_font"), S.settings.font);
   for (const k of SKEYS) if (k !== "font") $("s_" + k).value = S.settings[k] || "";
@@ -1354,7 +1427,7 @@ async function goSide(go) {
 // ------------------------------------------------------------ Los geht's
 async function _debugWords(id, words) { const p = await getProject(id); p.words = words; p.status = "bereit"; await putProject(p); openProject(id); }
 window.App = { freeHooks, freeCaption, _stats: () => ({ swaps: S.swaps || 0, jumps: S.jumps || 0, segs: S.segments.length }), planThisReel: async () => { await saveNow(); pauseAll(); openPlanner({ title: S.project.name, kind: "Reel", ref: S.project.id, status: S.project.rendered ? "Fertig" : "In Arbeit", note: S.project.caption || "" }); },
-  reelToCarousel: async () => { try { pauseAll(); await carouselFromReel(S.project.name, transcriptText()); } catch (e) { toast(e.message, 7000); } }, addVariant, variantsFromIdeas, renderVariants, autoLight, copyStyleFrom, whooshCuts, addTextSticker, gifSearch, saveCover, newVersion, nextPart, dictNow, setBoard, retry, _debugWords, home, openSettings, closeSettings, saveSettings, togglePlay, resetCuts, kiHooks, kiCaption, copyCaption, render, cover, rename, shareReel };
+  reelToCarousel: async () => { try { pauseAll(); await carouselFromReel(S.project.name, transcriptText()); } catch (e) { toast(e.message, 7000); } }, addVariant, variantsFromIdeas, renderVariants, autoLight, copyStyleFrom, whooshCuts, addTextSticker, gifSearch, saveCover, newVersion, nextPart, dictNow, setBoard, retry, _debugWords, home, openSettings, closeSettings, saveSettings, retranscribe, togglePlay, resetCuts, kiHooks, kiCaption, copyCaption, render, cover, rename, shareReel };
 (async function init() {
   try { await loadSettings(); } catch (e) { toast("Der Speicher im Browser ist nicht verfügbar (privates Surfen?)."); return; }
   try {
